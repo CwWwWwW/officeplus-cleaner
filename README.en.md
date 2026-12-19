@@ -12,11 +12,10 @@ Removes Microsoft OfficePLUS, blocks its observed click-to-run silent reinstall 
 
 ## Usage
 
-Run this from a standard PowerShell session:
+Run only this one command from a standard PowerShell session:
 
 ```powershell
-[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-& ([scriptblock]::Create((irm 'https://raw.githubusercontent.com/CwWwWwW/officeplus-cleaner/main/Remove-OfficePlus.ps1')))
+irm 'https://raw.githubusercontent.com/CwWwWwW/officeplus-cleaner/main/Remove-OfficePlus.ps1' | iex
 ```
 
 The script shows one English confirmation:
@@ -29,7 +28,7 @@ Remove Microsoft OfficePLUS and disable the Office Start screen? [y/N]
 - `n`, anything else, or Enter: cancels immediately without a UAC prompt.
 - There is no preview, manual administrator-terminal step, option list, or second confirmation.
 
-To pin a version, replace `main` in the URL with a release tag such as `v1.0.4`.
+To pin a version, replace `main` in the URL with a release tag such as `v1.0.6`. When `main` is used, the elevated child switches to the immutable `v1.0.6` URL for the same script version so content cannot change between the two downloads.
 
 ## What it does
 
@@ -42,8 +41,8 @@ To pin a version, replace `main` in the URL with a release tag such as `v1.0.4`.
 
 ## Compatibility
 
-- Windows PowerShell 5.1 or newer.
-- Windows 7 SP1, Windows 8.1, Windows 10, Windows 11, and Windows Server releases supporting PowerShell 5.1. Windows XP and Vista are not supported.
+- Windows 10, Windows 11, and Windows Server releases supporting Windows PowerShell 5.1 can run the one command out of the box.
+- Windows 7 SP1 and Windows 8.1 require PowerShell 5.1 plus a system/.NET configuration that enables TLS 1.2; the command itself contains no pre-download protocol setup. Windows XP and Vista are not supported.
 - x86/x64 Windows, 32/64-bit Office, alternate install paths, and system languages are handled through runtime discovery.
 - Real-machine validation: Windows 11 Pro build 26100, Office Home 2024 x64 `16.0.20625.20232`, and OfficePLUS `4.4.0.22563`. Other versions are supported by discovery rather than claimed as individually tested.
 
@@ -51,6 +50,7 @@ To pin a version, replace `main` in the URL with a release tag such as `v1.0.4`.
 
 - Does not delete `C:\Program Files\Microsoft Office`, Office executables, licenses, or the `ClickToRun` service.
 - Does not disable Office updates, OneDrive, Connected Experiences, the global telemetry switch, or account settings.
+- If program-directory deletion fails, the matching uninstall registration is retained and the process returns a non-zero exit code. Remaining OfficePLUS uninstall entries are never reported as success.
 - `InstallSuccess` is a community-verified interception method, not a public Microsoft API. A future distribution change may require an update.
 - Microsoft may still show some non-personalized upgrade reminders. The script hides the most prominent Office Start screen without disruptively disabling cloud connectivity.
 

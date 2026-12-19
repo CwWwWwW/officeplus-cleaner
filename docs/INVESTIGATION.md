@@ -85,7 +85,7 @@ After a 20-second observation window:
 
 This is a point-in-time verification, not proof that a future Microsoft distribution change cannot bypass the marker.
 
-The cleanup actions above were performed during the investigation with a machine-specific elevated helper after inspecting the same paths and values now encoded in the public script. The generalized script was subsequently validated on the cleaned machine through direct in-memory scriptblock execution, its single `y/N` confirmation, automatic UAC, and its test suite. OfficePLUS was intentionally not reinstalled to perform a second destructive integration run.
+The cleanup actions above were performed during the investigation with a machine-specific elevated helper after inspecting the same paths and values now encoded in the public script. The generalized script was subsequently validated on the cleaned machine through the literal `irm '<url>' | iex` pipeline, its single `y/N` confirmation, automatic UAC, elevated re-download, and its test suite. OfficePLUS was intentionally not reinstalled to perform a second destructive integration run.
 
 ## Relationship to Microsoft product prompts
 

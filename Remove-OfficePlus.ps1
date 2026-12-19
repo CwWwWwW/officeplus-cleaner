@@ -8,6 +8,8 @@ param(
 Set-StrictMode -Version 2.0
 $ErrorActionPreference = 'Stop'
 
+$script:CanonicalScriptUrl = 'https://raw.githubusercontent.com/CwWwWwW/officeplus-cleaner/main/Remove-OfficePlus.ps1'
+$script:ReleaseScriptUrl = 'https://raw.githubusercontent.com/CwWwWwW/officeplus-cleaner/v1.0.6/Remove-OfficePlus.ps1'
 $script:InvocationScriptPath = $PSCommandPath
 $script:InvocationSourceText = $null
 if ([string]::IsNullOrWhiteSpace($script:InvocationScriptPath)) {
@@ -174,24 +176,42 @@ function Remove-RegistryKeyTree {
 function Test-OfficePlusText {
     param([AllowNull()][string]$Text)
     if ([string]::IsNullOrWhiteSpace($Text)) { return $false }
-    return [bool]($Text -match '(?i)Office\s*PLUS|MSOfficePLUS|MSOP(?:Word|Excel|PowerPoint)Addin')
+    return [bool]($Text -match '(?i)OfficePLUS|MSOfficePLUS|MSOP(?:Word|Excel|PowerPoint)Addin')
 }
 
 function Test-OfficePlusUninstallEntry {
     param([Parameter(Mandatory = $true)]$Entry)
-    $fields = @(
-        $Entry.DisplayName,
+    if (Test-OfficePlusText $Entry.DisplayName) { return $true }
+    $pathFields = @(
         $Entry.InstallLocation,
         $Entry.UninstallString,
         $Entry.DisplayIcon
     ) -join ' '
-    return (Test-OfficePlusText $fields)
+    return [bool]($pathFields -match '(?i)[\\/](?:Microsoft )?OfficePLUS(?:[\\/]|$)')
 }
 
 function Test-MicrosoftSignerSubject {
     param([AllowNull()][string]$Subject)
     if ([string]::IsNullOrWhiteSpace($Subject)) { return $false }
     return [bool]($Subject -match '(?i)(^|,\s*)(CN|O)=Microsoft Corporation(,|$)')
+}
+
+function Test-MicrosoftSignedFile {
+    param([AllowNull()][string]$Path)
+    if ([string]::IsNullOrWhiteSpace($Path) -or -not (Test-Path -LiteralPath $Path -PathType Leaf)) { return $false }
+    try {
+        $signature = Get-AuthenticodeSignature -LiteralPath $Path
+        return ($signature.Status -eq 'Valid' -and $null -ne $signature.SignerCertificate -and
+            (Test-MicrosoftSignerSubject $signature.SignerCertificate.Subject))
+    } catch {
+        return $false
+    }
+}
+
+function Test-OfficePlusServiceImageName {
+    param([AllowNull()][string]$Path)
+    if ([string]::IsNullOrWhiteSpace($Path)) { return $false }
+    return [bool]([IO.Path]::GetFileName($Path) -match '(?i)^(?:MS)?OfficePLUS(?:Service)?\.exe$')
 }
 
 function Get-CommandExecutablePath {
@@ -242,6 +262,31 @@ function Test-PathEqualOrUnder {
     }
     if ([string]::Equals($pathFull, $rootFull, [StringComparison]::OrdinalIgnoreCase)) { return $true }
     return $pathFull.StartsWith($rootFull + '\', [StringComparison]::OrdinalIgnoreCase)
+}
+
+function Test-DirectoryTreeHasReparsePoint {
+    param([Parameter(Mandatory = $true)][string]$Path)
+    $pending = New-Object 'System.Collections.Generic.Stack[string]'
+    try {
+        $rootInfo = New-Object IO.DirectoryInfo($Path)
+        if (-not $rootInfo.Exists) { return $false }
+        if (($rootInfo.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { return $true }
+        $pending.Push($Path)
+        while ($pending.Count -gt 0) {
+            $directory = $pending.Pop()
+            foreach ($file in [IO.Directory]::EnumerateFiles($directory)) {
+                if (([IO.File]::GetAttributes($file) -band [IO.FileAttributes]::ReparsePoint) -ne 0) { return $true }
+            }
+            foreach ($subdirectory in [IO.Directory]::EnumerateDirectories($directory)) {
+                if (([IO.File]::GetAttributes($subdirectory) -band [IO.FileAttributes]::ReparsePoint) -ne 0) { return $true }
+                $pending.Push($subdirectory)
+            }
+        }
+        return $false
+    } catch {
+        # If the tree cannot be inspected completely, refuse automatic deletion.
+        return $true
+    }
 }
 
 function Get-OfficePlusUninstallEntries {
@@ -305,6 +350,7 @@ function Get-OfficePlusCandidateRoots {
 function Test-TrustedOfficePlusDirectory {
     param([Parameter(Mandatory = $true)][string]$Root)
     if (-not (Test-Path -LiteralPath $Root -PathType Container)) { return $false }
+    if (Test-DirectoryTreeHasReparsePoint -Path $Root) { return $false }
     $preferred = @(Get-ChildItem -LiteralPath $Root -Recurse -File -ErrorAction SilentlyContinue |
         Where-Object { $_.Name -match '(?i)^(Uninst\.exe|MSOfficePLUSService\.exe|MSOfficePLUS\.exe|MSOP(?:Word|Excel|PowerPoint)Addin\.dll)$' } |
         Select-Object -First 40)
@@ -315,13 +361,7 @@ function Test-TrustedOfficePlusDirectory {
             Select-Object -First 60)
     }
     foreach ($file in $files) {
-        try {
-            $signature = Get-AuthenticodeSignature -LiteralPath $file.FullName
-            if ($signature.Status -eq 'Valid' -and $null -ne $signature.SignerCertificate -and
-                (Test-MicrosoftSignerSubject $signature.SignerCertificate.Subject)) {
-                return $true
-            }
-        } catch { }
+        if (Test-MicrosoftSignedFile -Path $file.FullName) { return $true }
     }
     return $false
 }
@@ -362,12 +402,19 @@ function Get-OfficePlusServices {
             try {
                 $display = [string]$serviceKey.GetValue('DisplayName', '')
                 $image = [string]$serviceKey.GetValue('ImagePath', '')
-                $imagePath = Get-CommandExecutablePath ($image -replace '(?i)^(\\\?\\)', '')
+                $imageForPath = $image
+                if ($imageForPath.StartsWith('\\?\') -or $imageForPath.StartsWith('\??\')) {
+                    $imageForPath = $imageForPath.Substring(4)
+                }
+                $imagePath = Get-CommandExecutablePath $imageForPath
                 $underRoot = $false
                 foreach ($candidateRoot in @($Roots)) {
                     if ($null -ne $imagePath -and (Test-PathEqualOrUnder $imagePath $candidateRoot)) { $underRoot = $true; break }
                 }
-                if ((Test-OfficePlusText $display) -or (Test-OfficePlusText $name) -or $underRoot) {
+                $nameMatches = (Test-OfficePlusText $display) -or (Test-OfficePlusText $name)
+                $specificImage = Test-OfficePlusServiceImageName -Path $imagePath
+                $signedOrphan = $nameMatches -and $specificImage -and (Test-MicrosoftSignedFile -Path $imagePath)
+                if ($underRoot -or $signedOrphan) {
                     $results += [pscustomobject]@{ Name = $name; DisplayName = $display; ImagePath = $image }
                 }
             } finally { $serviceKey.Dispose() }
@@ -424,7 +471,7 @@ function Remove-OfficePlusService {
         & sc.exe delete $Service.Name | Out-Null
         $deleteExit = $LASTEXITCODE
         if ($deleteExit -ne 0 -and $deleteExit -ne 1060) {
-            Remove-RegistryKeyTree -Hive HKLM -ViewName Registry64 -ParentSubKey 'SYSTEM\CurrentControlSet\Services' -ChildName $Service.Name
+            Remove-RegistryKeyTree -Hive HKLM -ViewName Default -ParentSubKey 'SYSTEM\CurrentControlSet\Services' -ChildName $Service.Name
         }
         Write-Info "Removed $display"
     } catch {
@@ -492,30 +539,35 @@ function Remove-DirectorySafe {
         [Parameter(Mandatory = $true)][string]$Path,
         [Parameter(Mandatory = $true)][string]$Description
     )
-    if (-not (Test-Path -LiteralPath $Path -PathType Container)) { return }
+    if (-not (Test-Path -LiteralPath $Path -PathType Container)) { return $true }
     try {
         $resolved = (Resolve-Path -LiteralPath $Path).Path.TrimEnd('\')
         if ($resolved.Length -le 3 -or $resolved -match '^[A-Za-z]:\\?$') {
             throw "Refusing unsafe path: $resolved"
         }
+        if (Test-DirectoryTreeHasReparsePoint -Path $resolved) {
+            throw "Refusing to remove a directory tree containing a reparse point: $resolved"
+        }
         Remove-Item -LiteralPath $resolved -Recurse -Force -ErrorAction Stop
         Write-Info "Removed $resolved"
+        return $true
     } catch {
         Add-Failure "Could not remove $Description at ${Path}: $($_.Exception.Message)"
+        return $false
     }
 }
 
 function Remove-OfficePlusUserData {
-    foreach ($profile in @(Get-UserProfilePaths)) {
+    foreach ($userProfile in @(Get-UserProfilePaths)) {
         $candidates = @(
-            (Join-Path $profile 'AppData\Local\OfficePLUS'),
-            (Join-Path $profile 'AppData\Local\Microsoft\OfficePLUS'),
-            (Join-Path $profile 'AppData\Roaming\OfficePLUS'),
-            (Join-Path $profile 'AppData\LocalLow\OfficePLUS')
+            (Join-Path $userProfile 'AppData\Local\OfficePLUS'),
+            (Join-Path $userProfile 'AppData\Local\Microsoft\OfficePLUS'),
+            (Join-Path $userProfile 'AppData\Roaming\OfficePLUS'),
+            (Join-Path $userProfile 'AppData\LocalLow\OfficePLUS')
         )
-        foreach ($path in $candidates) { Remove-DirectorySafe -Path $path -Description 'OfficePLUS user data' }
+        foreach ($path in $candidates) { $null = Remove-DirectorySafe -Path $path -Description 'OfficePLUS user data' }
     }
-    Remove-DirectorySafe -Path (Join-Path $env:ProgramData 'OfficePLUS') -Description 'OfficePLUS machine data'
+    $null = Remove-DirectorySafe -Path (Join-Path $env:ProgramData 'OfficePLUS') -Description 'OfficePLUS machine data'
 }
 
 function Remove-OfficePlusShortcuts {
@@ -527,7 +579,7 @@ function Remove-OfficePlusShortcuts {
     ) | Where-Object { -not [string]::IsNullOrWhiteSpace($_) -and (Test-Path -LiteralPath $_) } | Select-Object -Unique
     foreach ($searchRoot in $searchRoots) {
         $items = @(Get-ChildItem -LiteralPath $searchRoot -Recurse -File -ErrorAction SilentlyContinue |
-            Where-Object { $_.Name -match '(?i)OfficePLUS|MSOfficePLUS' })
+            Where-Object { $_.Extension -match '(?i)^\.(lnk|url|website)$' -and $_.Name -match '(?i)OfficePLUS|MSOfficePLUS' })
         foreach ($item in $items) {
             try { Remove-Item -LiteralPath $item.FullName -Force -ErrorAction Stop; Write-Info "Removed $($item.FullName)" }
             catch { Add-Failure "Could not remove shortcut $($item.FullName): $($_.Exception.Message)" }
@@ -536,10 +588,13 @@ function Remove-OfficePlusShortcuts {
 }
 
 function Set-ReinstallGuard {
-    foreach ($viewName in @('Registry64', 'Registry32')) {
-        try {
-            Set-RegistryValue -Hive HKLM -ViewName $viewName -SubKey 'Software\Microsoft\MSOfficePLUS' -Name 'InstallSuccess' -Kind String -Value ''
-        } catch [PlatformNotSupportedException] { }
+    $contexts = Get-RegistryContexts -Hives @('HKLM')
+    try {
+        foreach ($context in $contexts) {
+            Set-RegistryValue -Hive HKLM -ViewName $context.ViewName -SubKey 'Software\Microsoft\MSOfficePLUS' -Name 'InstallSuccess' -Kind String -Value ''
+        }
+    } finally {
+        Close-RegistryContexts $contexts
     }
 }
 
@@ -578,28 +633,43 @@ function ConvertTo-ProcessArgument {
     return '"' + ($Value -replace '"', '\"') + '"'
 }
 
+function Get-InvocationScriptUrl {
+    param([AllowNull()][string]$Text)
+    if (-not [string]::IsNullOrWhiteSpace($Text)) {
+        $match = [regex]::Match($Text, '(?i)https?://[^\s''"<>)]+/Remove-OfficePlus\.ps1(?:\?[^\s''"<>)]*)?')
+        if ($match.Success) {
+            if ($match.Value -ieq $script:CanonicalScriptUrl) { return $script:ReleaseScriptUrl }
+            return $match.Value
+        }
+    }
+    return $script:ReleaseScriptUrl
+}
+
+function Get-ElevatedIexCommand {
+    param([Parameter(Mandatory = $true)][string]$Url)
+    $escapedUrl = $Url.Replace("'", "''")
+    return '$global:__OfficePlusCleanerConfirmed = $true; [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; irm ''' + $escapedUrl + ''' | iex'
+}
+
 function Invoke-ElevatedRun {
+    param([switch]$NoElevate)
     if ($NoElevate -or (Test-IsAdministrator)) { return $false }
 
-    $temporaryScript = $null
     $scriptPath = $script:InvocationScriptPath
-    if ([string]::IsNullOrWhiteSpace($scriptPath)) {
-        if ([string]::IsNullOrWhiteSpace($script:InvocationSourceText)) {
-            throw 'The current script text is unavailable, so elevation cannot preserve the code being executed.'
-        }
-        $temporaryScript = Join-Path ([IO.Path]::GetTempPath()) ('OfficePlusCleaner-' + [Guid]::NewGuid().ToString('N') + '.ps1')
-        $encoding = New-Object System.Text.UTF8Encoding($false)
-        [IO.File]::WriteAllText($temporaryScript, $script:InvocationSourceText, $encoding)
-        $scriptPath = $temporaryScript
+    if (-not [string]::IsNullOrWhiteSpace($scriptPath)) {
+        $arguments = @(
+            '-NoProfile',
+            '-ExecutionPolicy', 'Bypass',
+            '-File', (ConvertTo-ProcessArgument $scriptPath),
+            '-NoElevate',
+            '-Confirmed'
+        )
+    } else {
+        $sourceUrl = Get-InvocationScriptUrl -Text $script:InvocationSourceText
+        $childCommand = Get-ElevatedIexCommand -Url $sourceUrl
+        $encodedCommand = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($childCommand))
+        $arguments = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', $encodedCommand)
     }
-
-    $arguments = @(
-        '-NoProfile',
-        '-ExecutionPolicy', 'Bypass',
-        '-File', (ConvertTo-ProcessArgument $scriptPath),
-        '-NoElevate',
-        '-Confirmed'
-    )
 
     try {
         Write-Info 'Requesting Windows UAC elevation...'
@@ -619,10 +689,6 @@ function Invoke-ElevatedRun {
             throw 'Elevation was canceled. No administrator changes were made.'
         }
         throw
-    } finally {
-        if ($null -ne $temporaryScript -and (Test-Path -LiteralPath $temporaryScript)) {
-            [IO.File]::Delete($temporaryScript)
-        }
     }
 }
 
@@ -652,7 +718,12 @@ function Invoke-Cleanup {
     foreach ($service in $services) { Remove-OfficePlusService -Service $service }
 
     Remove-OfficePlusAddInKeys -OfficeVersions $officeVersions
-    foreach ($root in $trustedRoots) { Remove-DirectorySafe -Path $root -Description 'OfficePLUS program files' }
+    $deletedRoots = @{}
+    foreach ($root in $trustedRoots) {
+        $deletedRoots[$root] = [bool](Remove-DirectorySafe -Path $root -Description 'OfficePLUS program files')
+    }
+    $allTrustedRootsDeleted = (@($trustedRoots).Count -gt 0 -and
+        @($trustedRoots | Where-Object { -not $deletedRoots[$_] }).Count -eq 0)
 
     foreach ($entry in $uninstallEntries) {
         $entryPath = Get-CommandExecutablePath ($entry.UninstallString + ' ' + $entry.DisplayIcon)
@@ -661,7 +732,11 @@ function Invoke-Cleanup {
         foreach ($root in $trustedRoots) {
             if ($null -ne $entryRoot -and $root -ieq $entryRoot) { $entryIsTrusted = $true; break }
         }
-        if (@($trustedRoots).Count -gt 0 -and ($entryIsTrusted -or $null -eq $entryRoot)) {
+        $entryRootExists = ($null -ne $entryRoot -and (Test-Path -LiteralPath $entryRoot -PathType Container))
+        $trustedRootDeleted = ($entryIsTrusted -and $deletedRoots.ContainsKey($entryRoot) -and $deletedRoots[$entryRoot])
+        $orphanedPathEntry = ($null -ne $entryRoot -and -not $entryRootExists -and -not $entryIsTrusted)
+        $resolvedNoPathEntry = ($null -eq $entryRoot -and $allTrustedRootsDeleted)
+        if ($trustedRootDeleted -or $orphanedPathEntry -or $resolvedNoPathEntry) {
             Remove-RegistryKeyTree -Hive $entry.Hive -ViewName $entry.ViewName -ParentSubKey $entry.ParentSubKey -ChildName $entry.KeyName
         }
     }
@@ -673,14 +748,19 @@ function Invoke-Cleanup {
 
     Write-Info 'Verification summary:'
     foreach ($root in $trustedRoots) { Write-Info "  Program directory removed: $(-not (Test-Path -LiteralPath $root))" }
-    $remainingAddins = @(Get-OfficePlusUninstallEntries)
-    Write-Info "  OfficePLUS uninstall entries remaining: $(@($remainingAddins).Count)"
+    $remainingUninstall = @(Get-OfficePlusUninstallEntries)
+    Write-Info "  OfficePLUS uninstall entries remaining: $(@($remainingUninstall).Count)"
+    if (@($remainingUninstall).Count -gt 0) {
+        Add-Failure "OfficePLUS uninstall entries remain after cleanup: $(@($remainingUninstall).Count)"
+    }
     if ($script:Failures.Count -gt 0) { throw ($script:Failures -join '; ') }
     Write-Info 'Cleanup completed. Restart Windows if a locked file or service could not be removed.'
 }
 
 if (-not $env:OFFICEPLUS_CLEANER_TEST_MODE) {
-    if (-not $Confirmed) {
+    $globalConfirmation = Get-Variable -Name '__OfficePlusCleanerConfirmed' -Scope Global -ErrorAction SilentlyContinue
+    $alreadyConfirmed = $Confirmed -or ($null -ne $globalConfirmation -and $globalConfirmation.Value -eq $true)
+    if (-not $alreadyConfirmed) {
         $answer = Read-Host 'Remove Microsoft OfficePLUS and disable the Office Start screen? [y/N]'
         if (-not (Test-IsConfirmationAccepted $answer)) {
             Write-Host 'Cancelled.'
@@ -688,7 +768,7 @@ if (-not $env:OFFICEPLUS_CLEANER_TEST_MODE) {
         }
     }
 
-    $elevated = Invoke-ElevatedRun
+    $elevated = Invoke-ElevatedRun -NoElevate:$NoElevate
     if ($elevated) { return }
 
     Import-Module CimCmdlets -ErrorAction SilentlyContinue

@@ -19,11 +19,11 @@ OFGB and Win11Debloat put the concrete problem near the top. OfficePLUS Cleaner 
 
 ### One direct user path
 
-The repository provides one usage block: `irm` into an in-memory scriptblock. There is no preview command, manual download step, administrator-terminal instruction, option list, or restore command. The script asks a single English `y/N` question. Only `y`/`yes` continues.
+The repository provides one literal usage command: `irm '<url>' | iex`. There is no preview command, manual download step, administrator-terminal instruction, option list, or restore command. The script asks a single English `y/N` question. Only `y`/`yes` continues.
 
 ### Elevation is automatic but explicit
 
-After the user answers `y`, the script requests Windows UAC. It preserves the exact in-memory source in a temporary `.ps1`, starts an elevated Windows PowerShell child, passes `-Confirmed` internally so the question is not repeated, and removes the temporary file on exit. The original PowerShell window stays open.
+After the user answers `y`, the script requests Windows UAC. Because `Invoke-Expression` does not expose the downloaded body directly as text, the script extracts the URL from the outer `irm ... | iex` command, maps the official mutable `main` URL to the immutable release URL, starts an elevated Windows PowerShell child, and has that child download that fixed URL. A process-local global flag marks confirmation as already given, so the question is not repeated. The original PowerShell window stays open.
 
 ### Idempotence and safety replace extra interaction
 
