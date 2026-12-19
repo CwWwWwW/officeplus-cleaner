@@ -2,6 +2,15 @@
 
 All notable changes are documented here. The project follows [Semantic Versioning](https://semver.org/).
 
+## [1.0.7] - 2026-12-19
+
+### Changed
+
+- Made English the default GitHub `README.md`.
+- Moved the complete Chinese documentation to `README.zh-CN.md`.
+- Changed language navigation order to `English | 简体中文`.
+- Updated release archives to include the English and Chinese README files.
+
 ## [1.0.6] - 2026-12-19
 
 ### Fixed
@@ -87,3 +96,4 @@ All notable changes are documented here. The project follows [Semantic Versionin
 [1.0.3]: https://github.com/CwWwWwW/officeplus-cleaner/releases/tag/v1.0.3
 [1.0.4]: https://github.com/CwWwWwW/officeplus-cleaner/releases/tag/v1.0.4
 [1.0.6]: https://github.com/CwWwWwW/officeplus-cleaner/releases/tag/v1.0.6
+[1.0.7]: https://github.com/CwWwWwW/officeplus-cleaner/releases/tag/v1.0.7

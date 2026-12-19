@@ -21,7 +21,7 @@ Useful details:
 4. Do not add user steps or parameters: the only interaction is one English `y/N` prompt, followed by automatic UAC when the user accepts.
 5. Add or update tests for parsing, matching, path safety, confirmation, elevation arguments, and idempotent registry writes.
 6. Update `docs/INVESTIGATION.md` or `docs/REFERENCES.md` when behavior relies on a new version or external source.
-7. Keep the Chinese `README.md` and English `README.en.md` materially equivalent when changing usage, safety boundaries, or limitations.
+7. Keep the English `README.md` and Chinese `README.zh-CN.md` materially equivalent when changing usage, safety boundaries, or limitations.
 8. Run `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tests\Invoke-Tests.ps1`.
 
 By contributing, you agree that your contribution is licensed under the repository's MIT License.
