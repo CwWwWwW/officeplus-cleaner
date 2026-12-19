@@ -4,11 +4,19 @@ param(
     [switch]$Restore,
     [switch]$SkipReinstallGuard,
     [switch]$SkipStartScreen,
-    [string]$LogPath
+    [string]$LogPath,
+    [switch]$NoElevate
 )
 
 Set-StrictMode -Version 2.0
 $ErrorActionPreference = 'Stop'
+
+$script:InvocationScriptPath = $PSCommandPath
+$script:InvocationSourceText = $null
+$script:RequestedConfirm = $PSBoundParameters.ContainsKey('Confirm')
+if ([string]::IsNullOrWhiteSpace($script:InvocationScriptPath)) {
+    try { $script:InvocationSourceText = $MyInvocation.MyCommand.ScriptBlock.ToString() } catch { }
+}
 
 $script:OfficeApps = @(
     'Access', 'Excel', 'OneNote', 'Outlook', 'PowerPoint',
@@ -741,6 +749,68 @@ function Restore-OriginalRegistry {
     }
 }
 
+function ConvertTo-ProcessArgument {
+    param([AllowNull()][string]$Value)
+    if ($null -eq $Value) { return '""' }
+    return '"' + ($Value -replace '"', '\"') + '"'
+}
+
+function Invoke-ElevatedRun {
+    if ($NoElevate -or $WhatIfPreference -or (Test-IsAdministrator)) { return $false }
+
+    $temporaryScript = $null
+    $scriptPath = $script:InvocationScriptPath
+    if ([string]::IsNullOrWhiteSpace($scriptPath)) {
+        if ([string]::IsNullOrWhiteSpace($script:InvocationSourceText)) {
+            throw 'The current script text is unavailable, so elevation cannot preserve the code being executed.'
+        }
+        $temporaryScript = Join-Path ([IO.Path]::GetTempPath()) ('OfficePlusCleaner-' + [Guid]::NewGuid().ToString('N') + '.ps1')
+        $encoding = New-Object System.Text.UTF8Encoding($false)
+        [IO.File]::WriteAllText($temporaryScript, $script:InvocationSourceText, $encoding)
+        $scriptPath = $temporaryScript
+    }
+
+    $arguments = @(
+        '-NoProfile',
+        '-ExecutionPolicy', 'Bypass',
+        '-File', (ConvertTo-ProcessArgument $scriptPath),
+        '-NoElevate'
+    )
+    if ($Restore) { $arguments += '-Restore' }
+    if ($SkipReinstallGuard) { $arguments += '-SkipReinstallGuard' }
+    if ($SkipStartScreen) { $arguments += '-SkipStartScreen' }
+    if ($script:RequestedConfirm) { $arguments += '-Confirm' }
+    if ($VerbosePreference -ne 'SilentlyContinue') { $arguments += '-Verbose' }
+    if (-not [string]::IsNullOrWhiteSpace($LogPath)) {
+        $absoluteLogPath = [IO.Path]::GetFullPath($LogPath)
+        $arguments += @('-LogPath', (ConvertTo-ProcessArgument $absoluteLogPath))
+    }
+
+    try {
+        Write-Info 'Administrator rights are required. Requesting Windows UAC elevation...'
+        $process = Start-Process -FilePath 'powershell.exe' -ArgumentList $arguments -Verb RunAs -PassThru -Wait
+        if ($process.ExitCode -ne 0) {
+            throw "The elevated cleanup process exited with code $($process.ExitCode)."
+        }
+        return $true
+    } catch {
+        $nativeCode = $null
+        if ($_.Exception -is [System.ComponentModel.Win32Exception]) {
+            $nativeCode = $_.Exception.NativeErrorCode
+        } elseif ($_.Exception.InnerException -is [System.ComponentModel.Win32Exception]) {
+            $nativeCode = $_.Exception.InnerException.NativeErrorCode
+        }
+        if ($nativeCode -eq 1223) {
+            throw 'Elevation was canceled. No administrator changes were made.'
+        }
+        throw
+    } finally {
+        if ($null -ne $temporaryScript -and (Test-Path -LiteralPath $temporaryScript)) {
+            [IO.File]::Delete($temporaryScript)
+        }
+    }
+}
+
 function Invoke-Cleanup {
     if (-not (Test-IsAdministrator) -and -not $WhatIfPreference) {
         throw 'Administrator rights are required. Open PowerShell as Administrator and run the script again.'
@@ -815,6 +885,8 @@ function Invoke-Cleanup {
 if (-not $env:OFFICEPLUS_CLEANER_TEST_MODE) {
     $transcriptStarted = $false
     try {
+        $elevated = Invoke-ElevatedRun
+        if ($elevated) { return }
         # CimCmdlets defines aliases when first imported; preload them without
         # letting -WhatIf print those internal alias operations to the user.
         $requestedWhatIf = $WhatIfPreference

@@ -21,9 +21,9 @@ OFGB and Win11Debloat put the concrete problem near the top and do not present t
 
 OFGB documents what registry changes the tool makes, and Disassembler0 emphasizes predictable, idempotent functions. This repository exposes native PowerShell `-WhatIf` through `ShouldProcess` before any mutation and performs read-only discovery first. The preview can run as a standard user; actual changes require elevation.
 
-### 3. Offer one direct path and an auditable manual path
+### 3. Keep one direct user entry without hiding privilege escalation
 
-Win11Debloat separates a fast method from a traditional/manual method. Here the manual path is intentionally primary: download the single `.ps1`, inspect it, run `-WhatIf`, then run elevated. A copy-and-paste `irm | iex` bootstrap was rejected because it makes review harder and adds network trust to a destructive system utility.
+Win11Debloat separates Quick, Traditional, and Advanced methods, and several popular Windows tools expose a PowerShell bootstrap. This project keeps one user-facing `irm` entry as requested: `irm` downloads the text, `[scriptblock]::Create(...)` preserves real script parameters, and `-WhatIf` still provides a readable preview before execution. A real run automatically requests UAC, saves the exact current source to a temporary `.ps1`, runs it in an elevated Windows PowerShell child, forwards parameters, and removes the temporary file. Pinning a release tag in the URL gives an auditable fixed version without keeping a second download workflow in the README.
 
 ### 4. Use real PowerShell parameters and idempotence
 

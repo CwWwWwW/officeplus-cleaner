@@ -6,6 +6,7 @@
 - x86 and x64 Windows; registry access is requested separately for `Registry64` and `Registry32` views, with unavailable views skipped.
 - Windows 7 SP1, Windows 8.1, Windows 10, Windows 11, and supported Windows Server releases that can run PowerShell 5.1.
 - No PowerShell 7-only syntax, no external modules, no Python/Node.js, and no network access at runtime.
+- The documented `irm` entry downloads once to memory. A real cleanup writes that exact in-memory source to a temporary `.ps1` file and starts an elevated Windows PowerShell child through UAC, forwarding `-LogPath`, `-Restore`, and the skip switches. The temporary file is removed after the child exits.
 
 Windows XP and Vista are not supported because PowerShell 5.1 and the observed Click-to-Run distribution model do not apply to them.
 
@@ -32,6 +33,7 @@ Windows XP and Vista are not supported because PowerShell 5.1 and the observed C
 - Microsoft OfficePLUS `4.4.0.22563` before cleanup.
 - Windows PowerShell 5.1.
 - The investigation removed that OfficePLUS installation and verified no return after Office app launches. The final generalized script was then run with `-WhatIf` on the cleaned machine and discovered Office 15.0/16.0 with no OfficePLUS artifacts. OfficePLUS was deliberately not reinstalled solely to re-run the destructive path.
+- A non-elevated in-memory scriptblock run on the cleaned Windows 11 machine requested UAC, completed in an elevated child, forwarded a `-LogPath` containing spaces, produced the expected transcript markers, and left no `OfficePlusCleaner-*.ps1` temporary file.
 
 ### Automated tests in this repository
 
@@ -58,5 +60,6 @@ If a combination fails, open an issue with the script version, Office marketing 
 - Matching directory without a valid Microsoft signature: refused and reported.
 - Locked file or service: reported; reboot and rerun after closing Office.
 - Missing OfficePLUS: cleanup is idempotent and continues with optional Start screen/reinstall-guard actions.
-- Non-admin normal run: stops with a clear elevation error. `-WhatIf` remains available without elevation.
+- Non-admin normal run: requests UAC elevation automatically. Canceling UAC stops before cleanup; `-WhatIf` remains non-elevated and read-only.
+- `-NoElevate` is an internal recursion guard used by the elevated child; running it directly without administrator rights causes the normal administrator-rights error.
 - Existing malformed state file: stops instead of overwriting the previous restore data.

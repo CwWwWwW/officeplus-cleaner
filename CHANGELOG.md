@@ -2,6 +2,18 @@
 
 All notable changes are documented here. The project follows [Semantic Versioning](https://semver.org/).
 
+## [1.0.3] - 2026-12-19
+
+### Added
+
+- Automatic UAC elevation for `irm`/in-memory script execution and local script execution.
+- Parameter forwarding for `-Restore`, skip switches, `-Confirm`, `-Verbose`, and an absolute `-LogPath` across the elevation boundary.
+
+### Changed
+
+- User instructions now keep a single `irm` entry path in both Chinese and English.
+- Real cleanup runs from a standard PowerShell window and automatically opens an elevated child process; `-WhatIf` remains non-elevated and read-only.
+
 ## [1.0.2] - 2026-12-19
 
 ### Added
@@ -36,3 +48,4 @@ All notable changes are documented here. The project follows [Semantic Versionin
 [1.0.0]: https://github.com/CwWwWwW/officeplus-cleaner/releases/tag/v1.0.0
 [1.0.1]: https://github.com/CwWwWwW/officeplus-cleaner/releases/tag/v1.0.1
 [1.0.2]: https://github.com/CwWwWwW/officeplus-cleaner/releases/tag/v1.0.2
+[1.0.3]: https://github.com/CwWwWwW/officeplus-cleaner/releases/tag/v1.0.3

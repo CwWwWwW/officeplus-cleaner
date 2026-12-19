@@ -54,6 +54,7 @@ Assert-True -Condition (Test-OfficePlusUninstallEntry $entry) -Name 'Recognizes 
 Assert-Equal -Expected 'C:\Program Files\OfficePLUS\Uninst.exe' -Actual (Get-CommandExecutablePath '"C:\Program Files\OfficePLUS\Uninst.exe" /quiet') -Name 'Parses quoted executable path'
 Assert-Equal -Expected 'C:\Program Files\OfficePLUS\Uninst.exe' -Actual (Get-CommandExecutablePath 'C:\Program Files\OfficePLUS\Uninst.exe /quiet') -Name 'Parses unquoted executable path'
 Assert-Equal -Expected 'C:\Program Files\Microsoft OfficePLUS' -Actual (Get-OfficePlusRootFromPath 'C:\Program Files\Microsoft OfficePLUS\4.4\addin\MSOfficePLUSService.exe') -Name 'Resolves OfficePLUS root from a nested binary'
+Assert-Equal -Expected '"C:\Program Files\Office Plus\script.ps1"' -Actual (ConvertTo-ProcessArgument 'C:\Program Files\Office Plus\script.ps1') -Name 'Quotes paths passed to the elevated PowerShell process'
 
 Assert-True -Condition (Test-PathEqualOrUnder -Path 'C:\Program Files\Microsoft OfficePLUS\4.0\x.exe' -Root 'C:\Program Files\Microsoft OfficePLUS') -Name 'Accepts paths beneath the target root'
 Assert-True -Condition (-not (Test-PathEqualOrUnder -Path 'C:\Program Files\Microsoft OfficePLUSBackup\x.exe' -Root 'C:\Program Files\Microsoft OfficePLUS')) -Name 'Rejects sibling paths sharing a prefix'

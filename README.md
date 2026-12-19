@@ -13,15 +13,13 @@
 ## 适用范围
 
 - 需要 Windows PowerShell 5.1 或更高版本。Windows 7 SP1、Windows 8.1、Windows 10 和 Windows 11 在安装 WMF/PowerShell 5.1 后可运行；Windows XP/Vista 不在支持范围。
-- 需要管理员 PowerShell，因为安装目录、服务和机器级标记位于 `Program Files` 与 `HKLM`。`-WhatIf` 预演可由普通用户运行。
+- 实际清理会自动通过 Windows UAC 请求管理员权限，不需要提前以管理员身份打开 PowerShell。`-WhatIf` 预演可直接由普通用户运行。
 - 不绑定 Office 版本、系统语言、用户名、机器名或固定安装路径。脚本会动态扫描 32/64 位注册表视图、现有 Office 主版本、OfficePLUS 卸载项和微软签名文件。
 - 当前仓库有一台实机完成清理与 20 秒回流观察：Windows 11 专业版 build 26100、Microsoft Office 家庭版 2024 x64 `16.0.20625.20232`、OfficePLUS `4.4.0.22563`。最终脚本随后在该清理后机器上以 `-WhatIf` 验证了 Office 15.0/16.0 发现和无残留路径；没有为了回归测试重新安装 OfficePLUS。其他 Windows 与 Office 版本按上述机制设计兼容，但没有声称逐一实机验证；详见 [兼容性说明](docs/COMPATIBILITY.md)。
 
 ## 快速开始
 
-### `irm` 快速方式
-
-如果信任仓库当前 `main` 分支，可以在普通 PowerShell 中先用 `irm` 载入脚本并执行只读预演：
+在普通 PowerShell 中先用 `irm` 载入脚本并执行只读预演：
 
 ```powershell
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
@@ -29,41 +27,16 @@ $cleaner = irm 'https://raw.githubusercontent.com/CwWwWwW/officeplus-cleaner/mai
 & ([scriptblock]::Create($cleaner)) -WhatIf
 ```
 
-确认计划后，在管理员 PowerShell 中执行：
+确认计划后，仍直接在普通 PowerShell 中执行：
 
 ```powershell
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 & ([scriptblock]::Create((irm 'https://raw.githubusercontent.com/CwWwWwW/officeplus-cleaner/main/Remove-OfficePlus.ps1'))) -LogPath "$env:USERPROFILE\officeplus-cleaner.log"
 ```
 
-`irm` 本身只负责下载内容，`[scriptblock]::Create(...)` 才把文本解析为脚本。它会运行 `main` 的最新代码，因此需要重新审计时，请把 URL 中的 `main` 换成具体的 Release 标签，例如 `v1.0.2`。
+`irm` 只负责下载文本，`[scriptblock]::Create(...)` 才把它解析为脚本。执行清理时，脚本会显示 UAC，把当前代码写入临时 `.ps1` 文件，使用管理员 Windows PowerShell 运行，并把 `-LogPath` 等参数原样传入；管理员进程结束后会删除临时脚本。不需要提前手动提权，也不会关闭你原来的 PowerShell 窗口。
 
-### 下载后审查
-
-先下载脚本并审查，不要在管理员终端直接执行未经查看的网络内容：
-
-```powershell
-Invoke-WebRequest `
-  -Uri 'https://raw.githubusercontent.com/CwWwWwW/officeplus-cleaner/main/Remove-OfficePlus.ps1' `
-  -OutFile .\Remove-OfficePlus.ps1
-Unblock-File .\Remove-OfficePlus.ps1
-notepad .\Remove-OfficePlus.ps1
-```
-
-预演会显示将修改的注册表值、目录、服务和加载项，不会写入状态文件：
-
-```powershell
-.\Remove-OfficePlus.ps1 -WhatIf
-```
-
-确认后，以管理员身份打开 Windows PowerShell，进入脚本目录并执行：
-
-```powershell
-Set-ExecutionPolicy Bypass -Scope Process -Force
-.\Remove-OfficePlus.ps1 -LogPath .\officeplus-cleaner.log
-```
-
-脚本不会自动重启。若文件或服务被占用，它会报告失败并保留错误信息；关闭所有 Office 程序后重新运行，或重启 Windows 后重试。
+URL 中的 `main` 使用最新代码；需要固定版本时，可换成具体 Release 标签，例如 `v1.0.3`。脚本不会自动重启。若文件或服务被占用，它会报告失败；关闭所有 Office 程序后重新运行，或重启 Windows 后重试。
 
 ## 参数
 
@@ -93,7 +66,7 @@ Set-ExecutionPolicy Bypass -Scope Process -Force
 - 不删除 `C:\Program Files\Microsoft Office`、Office 主程序、许可证或 `ClickToRun` 服务。
 - 不关闭 Office 自动更新；安全更新仍应正常工作。
 - 不修改 Microsoft 账号、OneDrive、Connected Experiences、遥测总开关或企业策略。
-- 不使用通配路径递归删除，不依赖中文窗口标题，不执行远程脚本，不需要 Python、Node.js、GitHub CLI 或第三方模块。
+- 不使用通配路径递归删除，不依赖中文窗口标题，不执行本仓库 `Remove-OfficePlus.ps1` 之外的远程脚本，不需要 Python、Node.js、GitHub CLI 或第三方模块。
 - 所有改动都通过 PowerShell `ShouldProcess`，因此 `-WhatIf` 与 `-Confirm` 是真实的执行路径，而不是只打印的演示模式。
 
 ## 证据与限制
@@ -107,8 +80,11 @@ Set-ExecutionPolicy Bypass -Scope Process -Force
 ## 恢复
 
 ```powershell
-.\Remove-OfficePlus.ps1 -Restore -WhatIf
-.\Remove-OfficePlus.ps1 -Restore
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+$cleaner = irm 'https://raw.githubusercontent.com/CwWwWwW/officeplus-cleaner/main/Remove-OfficePlus.ps1'
+& ([scriptblock]::Create($cleaner)) -Restore -WhatIf
+
+& ([scriptblock]::Create((irm 'https://raw.githubusercontent.com/CwWwWwW/officeplus-cleaner/main/Remove-OfficePlus.ps1'))) -Restore
 ```
 
 `-Restore` 只恢复本项目的注册表改动，并删除状态文件。它不会重新安装 OfficePLUS；若确实需要该插件，请从官方渠道重新安装。

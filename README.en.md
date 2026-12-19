@@ -13,15 +13,13 @@ A focused Windows PowerShell utility that does one job: removes the separately i
 ## Scope
 
 - Requires Windows PowerShell 5.1 or newer. Windows 7 SP1, Windows 8.1, Windows 10, and Windows 11 can run it after WMF/PowerShell 5.1 is installed. Windows XP and Vista are not supported.
-- Run the cleanup from an administrator PowerShell session because program files, services, and the machine-wide marker live under `Program Files` and `HKLM`. The read-only `-WhatIf` preview can run as a standard user.
+- The cleanup requests administrator rights automatically through Windows UAC, so you do not need to open PowerShell as Administrator beforehand. The read-only `-WhatIf` preview runs directly as a standard user.
 - It does not hard-code an Office version, system language, username, computer name, or installation path. The script discovers Office versions, OfficePLUS uninstall records, signed files, and both 32/64-bit registry views at runtime.
 - One real machine completed cleanup and a 20-second reinstall observation: Windows 11 Pro build 26100, Microsoft Office Home 2024 x64 `16.0.20625.20232`, and OfficePLUS `4.4.0.22563`. The final script was then run with `-WhatIf` on that cleaned machine to validate discovery of Office 15.0/16.0 and the no-artifact path; OfficePLUS was deliberately not reinstalled just for a destructive regression test. Other Windows and Office versions are handled by discovery rather than claimed as individually tested. See [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md).
 
 ## Quick start
 
-### `irm` quick method
-
-If you trust the repository's current `main` branch, load the script with `irm` and run the read-only preview from a standard PowerShell session:
+From a standard PowerShell session, load the script with `irm` and run the read-only preview:
 
 ```powershell
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
@@ -29,41 +27,16 @@ $cleaner = irm 'https://raw.githubusercontent.com/CwWwWwW/officeplus-cleaner/mai
 & ([scriptblock]::Create($cleaner)) -WhatIf
 ```
 
-After reviewing the plan, run it from an Administrator PowerShell session:
+After reviewing the plan, run it from the same standard PowerShell session:
 
 ```powershell
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 & ([scriptblock]::Create((irm 'https://raw.githubusercontent.com/CwWwWwW/officeplus-cleaner/main/Remove-OfficePlus.ps1'))) -LogPath "$env:USERPROFILE\officeplus-cleaner.log"
 ```
 
-`irm` only downloads the text; `[scriptblock]::Create(...)` parses it as a script. This executes the latest code on `main`. For a reproducible audit, replace `main` in the URL with a specific release tag such as `v1.0.2`.
+`irm` only downloads the text; `[scriptblock]::Create(...)` parses it as a script. For a real cleanup, the script displays the UAC prompt, writes the current code to a temporary `.ps1` file, launches it with an elevated Windows PowerShell process, and forwards parameters such as `-LogPath`. The temporary script is removed after the elevated process exits. You do not need to elevate manually, and the original PowerShell window stays open.
 
-### Download and review
-
-Download and inspect the script first. Do not execute unreviewed network content directly in an administrator terminal:
-
-```powershell
-Invoke-WebRequest `
-  -Uri 'https://raw.githubusercontent.com/CwWwWwW/officeplus-cleaner/main/Remove-OfficePlus.ps1' `
-  -OutFile .\Remove-OfficePlus.ps1
-Unblock-File .\Remove-OfficePlus.ps1
-notepad .\Remove-OfficePlus.ps1
-```
-
-Preview the planned registry changes, directories, services, and add-ins without writing a state file:
-
-```powershell
-.\Remove-OfficePlus.ps1 -WhatIf
-```
-
-After reviewing the plan, open Windows PowerShell as Administrator, change to the script directory, and run:
-
-```powershell
-Set-ExecutionPolicy Bypass -Scope Process -Force
-.\Remove-OfficePlus.ps1 -LogPath .\officeplus-cleaner.log
-```
-
-The script does not reboot automatically. If a file or service is in use, it reports the failure and keeps the error visible. Close all Office programs and run it again, or reboot Windows and retry.
+The `main` URL uses the latest code. For a fixed version, replace `main` with a specific release tag such as `v1.0.3`. The script does not reboot automatically. If a file or service is in use, it reports the failure; close all Office programs and run it again, or reboot Windows and retry.
 
 ## Parameters
 
@@ -93,7 +66,7 @@ The script does not invoke the interactive OfficePLUS uninstaller. In the invest
 - It does not delete `C:\Program Files\Microsoft Office`, Office executables, licenses, or the `ClickToRun` service.
 - It does not disable automatic Office updates; security updates should continue to work.
 - It does not change Microsoft account settings, OneDrive, Connected Experiences, the global telemetry switch, or enterprise policy.
-- It does not use wildcard recursive deletion, does not depend on localized window titles, does not execute remote scripts, and requires no Python, Node.js, GitHub CLI, or third-party PowerShell module.
+- It does not use wildcard recursive deletion, does not depend on localized window titles, executes no remote script other than this repository's `Remove-OfficePlus.ps1`, and requires no Python, Node.js, GitHub CLI, or third-party PowerShell module.
 - Every mutation goes through PowerShell `ShouldProcess`, so `-WhatIf` and `-Confirm` are real execution paths rather than a print-only demo.
 
 ## Evidence and limits
@@ -107,8 +80,11 @@ The sanitized investigation, Authenticode results, registry observations, and po
 ## Restore
 
 ```powershell
-.\Remove-OfficePlus.ps1 -Restore -WhatIf
-.\Remove-OfficePlus.ps1 -Restore
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+$cleaner = irm 'https://raw.githubusercontent.com/CwWwWwW/officeplus-cleaner/main/Remove-OfficePlus.ps1'
+& ([scriptblock]::Create($cleaner)) -Restore -WhatIf
+
+& ([scriptblock]::Create((irm 'https://raw.githubusercontent.com/CwWwWwW/officeplus-cleaner/main/Remove-OfficePlus.ps1'))) -Restore
 ```
 
 `-Restore` restores only registry changes made by this project and removes the state file. It does not reinstall OfficePLUS. If you want the add-in again, install it from its official distribution channel.
