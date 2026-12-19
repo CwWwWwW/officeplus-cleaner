@@ -19,6 +19,27 @@
 
 ## 快速开始
 
+### `irm` 快速方式
+
+如果信任仓库当前 `main` 分支，可以在普通 PowerShell 中先用 `irm` 载入脚本并执行只读预演：
+
+```powershell
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+$cleaner = irm 'https://raw.githubusercontent.com/CwWwWwW/officeplus-cleaner/main/Remove-OfficePlus.ps1'
+& ([scriptblock]::Create($cleaner)) -WhatIf
+```
+
+确认计划后，在管理员 PowerShell 中执行：
+
+```powershell
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+& ([scriptblock]::Create((irm 'https://raw.githubusercontent.com/CwWwWwW/officeplus-cleaner/main/Remove-OfficePlus.ps1'))) -LogPath "$env:USERPROFILE\officeplus-cleaner.log"
+```
+
+`irm` 本身只负责下载内容，`[scriptblock]::Create(...)` 才把文本解析为脚本。它会运行 `main` 的最新代码，因此需要重新审计时，请把 URL 中的 `main` 换成具体的 Release 标签，例如 `v1.0.2`。
+
+### 下载后审查
+
 先下载脚本并审查，不要在管理员终端直接执行未经查看的网络内容：
 
 ```powershell

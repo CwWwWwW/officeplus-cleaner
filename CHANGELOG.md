@@ -2,6 +2,13 @@
 
 All notable changes are documented here. The project follows [Semantic Versioning](https://semver.org/).
 
+## [1.0.2] - 2026-12-19
+
+### Added
+
+- `irm` preview and execution examples in both the Chinese and English READMEs.
+- TLS 1.2 setup and release-tag pinning guidance for compatible Windows PowerShell environments.
+
 ## [1.0.1] - 2026-12-19
 
 ### Added
@@ -28,3 +35,4 @@ All notable changes are documented here. The project follows [Semantic Versionin
 
 [1.0.0]: https://github.com/CwWwWwW/officeplus-cleaner/releases/tag/v1.0.0
 [1.0.1]: https://github.com/CwWwWwW/officeplus-cleaner/releases/tag/v1.0.1
+[1.0.2]: https://github.com/CwWwWwW/officeplus-cleaner/releases/tag/v1.0.2

@@ -19,6 +19,27 @@ A focused Windows PowerShell utility that does one job: removes the separately i
 
 ## Quick start
 
+### `irm` quick method
+
+If you trust the repository's current `main` branch, load the script with `irm` and run the read-only preview from a standard PowerShell session:
+
+```powershell
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+$cleaner = irm 'https://raw.githubusercontent.com/CwWwWwW/officeplus-cleaner/main/Remove-OfficePlus.ps1'
+& ([scriptblock]::Create($cleaner)) -WhatIf
+```
+
+After reviewing the plan, run it from an Administrator PowerShell session:
+
+```powershell
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+& ([scriptblock]::Create((irm 'https://raw.githubusercontent.com/CwWwWwW/officeplus-cleaner/main/Remove-OfficePlus.ps1'))) -LogPath "$env:USERPROFILE\officeplus-cleaner.log"
+```
+
+`irm` only downloads the text; `[scriptblock]::Create(...)` parses it as a script. This executes the latest code on `main`. For a reproducible audit, replace `main` in the URL with a specific release tag such as `v1.0.2`.
+
+### Download and review
+
 Download and inspect the script first. Do not execute unreviewed network content directly in an administrator terminal:
 
 ```powershell
