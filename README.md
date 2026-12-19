@@ -1,5 +1,7 @@
 # OfficePLUS Cleaner
 
+简体中文 | [English](README.en.md)
+
 [![CI](https://github.com/CwWwWwW/officeplus-cleaner/actions/workflows/ci.yml/badge.svg)](https://github.com/CwWwWwW/officeplus-cleaner/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
@@ -104,16 +106,3 @@ Set-Location .\tests
 ## License
 
 [MIT](LICENSE)
-
----
-
-<details>
-<summary>English summary</summary>
-
-**OfficePLUS Cleaner** removes the separately installed Microsoft OfficePLUS add-in, blocks its documented silent-install marker, and hides the Office Start screen on Windows. It preserves Microsoft Office, its license, and its update service.
-
-Run `Remove-OfficePlus.ps1 -WhatIf` first, then run the script from an elevated Windows PowerShell 5.1+ session. The script discovers Office versions and registry views dynamically, requires a valid Microsoft signature before deleting a matching installation directory, records original registry values for `-Restore`, and contains no machine- or locale-specific paths.
-
-Validated locally on Windows 11 build 26100 with Office Home 2024 `16.0.20625.20232` and OfficePLUS `4.4.0.22563`. Other supported Windows/Office combinations are discovered dynamically and are not claimed as individually tested. Read [docs/INVESTIGATION.md](docs/INVESTIGATION.md) for evidence and limitations, especially the non-official nature of the `InstallSuccess` workaround.
-
-</details>

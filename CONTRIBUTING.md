@@ -20,6 +20,7 @@ Useful details:
 3. Preserve PowerShell 5.1 compatibility and ASCII-only runtime messages.
 4. Add or update tests for parsing, matching, path safety, state capture, and restore behavior.
 5. Update `docs/INVESTIGATION.md` or `docs/REFERENCES.md` when behavior relies on a new version or external source.
-6. Run `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tests\Invoke-Tests.ps1`.
+6. Keep the Chinese `README.md` and English `README.en.md` materially equivalent when changing usage, parameters, safety boundaries, or limitations.
+7. Run `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tests\Invoke-Tests.ps1`.
 
 By contributing, you agree that your contribution is licensed under the repository's MIT License.

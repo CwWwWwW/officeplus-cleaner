@@ -2,6 +2,18 @@
 
 All notable changes are documented here. The project follows [Semantic Versioning](https://semver.org/).
 
+## [1.0.1] - 2026-12-19
+
+### Added
+
+- A complete English README with matching usage, parameters, safety boundaries, evidence, and limitations.
+- Language navigation between the Chinese and English README files.
+
+### Changed
+
+- Release archives now include both README files.
+- Contribution guidance now requires the two READMEs to remain materially equivalent.
+
 ## [1.0.0] - 2026-12-19
 
 ### Added
@@ -15,3 +27,4 @@ All notable changes are documented here. The project follows [Semantic Versionin
 - Sanitized investigation report, compatibility notes, references, and design rationale.
 
 [1.0.0]: https://github.com/CwWwWwW/officeplus-cleaner/releases/tag/v1.0.0
+[1.0.1]: https://github.com/CwWwWwW/officeplus-cleaner/releases/tag/v1.0.1
