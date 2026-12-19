@@ -63,54 +63,23 @@ $versions = @(Get-InstalledOfficeVersions)
 Assert-True -Condition (@($versions | Where-Object { $_ -notmatch '^\d+\.0$' }).Count -eq 0) -Name 'Office version discovery returns only numeric version keys'
 Assert-True -Condition ([string]::IsNullOrWhiteSpace(($versions -join '')) -or $versions.Count -eq 1 -or ([version]$versions[0] -ge [version]$versions[1])) -Name 'Office versions are sorted newest first'
 
-$tempDir = Join-Path ([IO.Path]::GetTempPath()) ('officeplus-cleaner-tests-' + [Guid]::NewGuid().ToString('N'))
-New-Item -ItemType Directory -Path $tempDir -Force | Out-Null
-$oldStatePath = $script:StatePath
-$oldState = $script:State
+Assert-True -Condition (Test-IsConfirmationAccepted 'y') -Name 'Accepts lowercase y confirmation'
+Assert-True -Condition (Test-IsConfirmationAccepted 'YES') -Name 'Accepts uppercase YES confirmation'
+Assert-True -Condition (-not (Test-IsConfirmationAccepted 'n')) -Name 'Rejects n confirmation'
+Assert-True -Condition (-not (Test-IsConfirmationAccepted '')) -Name 'Defaults empty confirmation to no'
+
+$testSubKey = 'Software\OfficePlusCleanerTests\' + [Guid]::NewGuid().ToString('N')
+$root = [Microsoft.Win32.RegistryKey]::OpenBaseKey([Microsoft.Win32.RegistryHive]::CurrentUser, [Microsoft.Win32.RegistryView]::Registry64)
 try {
-    $script:StatePath = Join-Path $tempDir 'state.json'
-    $script:State = [pscustomobject]@{ SchemaVersion = 1; CreatedUtc = [DateTime]::UtcNow.ToString('o'); RegistryEntries = @() }
-    $info = [pscustomobject]@{ KeyExists = $true; ValueExists = $true; Kind = 'DWord'; Value = 0 }
-    Record-RegistryOriginal -Hive HKCU -ViewName Registry64 -SubKey 'Software\Example\Options' -Name 'Flag' -Info $info
-    $info2 = [pscustomobject]@{ KeyExists = $true; ValueExists = $true; Kind = 'DWord'; Value = 1 }
-    Record-RegistryOriginal -Hive HKCU -ViewName Registry64 -SubKey 'Software\Example\Options' -Name 'Flag' -Info $info2
-    Assert-Equal -Expected 1 -Actual @($script:State.RegistryEntries).Count -Name 'State keeps the first original value when a value is changed twice'
-    Assert-Equal -Expected 0 -Actual $script:State.RegistryEntries[0].Value -Name 'State does not overwrite the captured original with a later value'
-
-    # Start a clean snapshot before exercising real temporary registry values.
-    $script:State.RegistryEntries = @()
-    if (Test-Path -LiteralPath $script:StatePath) { Remove-Item -LiteralPath $script:StatePath -Force }
-
-    $testSubKey = 'Software\OfficePlusCleanerTests\' + [Guid]::NewGuid().ToString('N')
-    $root = [Microsoft.Win32.RegistryKey]::OpenBaseKey([Microsoft.Win32.RegistryHive]::CurrentUser, [Microsoft.Win32.RegistryView]::Registry64)
-    try {
-        $WhatIfPreference = $true
-        Set-RegistryValue -Hive HKCU -ViewName Registry64 -SubKey $testSubKey -Name 'Flag' -Kind DWord -Value 1
-        $WhatIfPreference = $false
-        $key = $root.OpenSubKey($testSubKey, $false)
-        Assert-True -Condition ($null -eq $key) -Name 'WhatIf does not create a registry value'
-        if ($null -ne $key) { $key.Dispose() }
-
-        Set-RegistryValue -Hive HKCU -ViewName Registry64 -SubKey $testSubKey -Name 'Flag' -Kind DWord -Value 1
-        $check = Get-RegistryValueInfo -BaseKey $root -SubKey $testSubKey -Name 'Flag'
-        Assert-True -Condition ($check.ValueExists -and $check.Value -eq 1) -Name 'Set-RegistryValue writes the requested DWORD value'
-        Assert-True -Condition (Test-Path -LiteralPath $script:StatePath) -Name 'State file is created after the first real mutation'
-
-        Restore-OriginalRegistry
-        $restored = Get-RegistryValueInfo -BaseKey $root -SubKey $testSubKey -Name 'Flag'
-        Assert-True -Condition (-not $restored.ValueExists) -Name 'Restore removes a value that did not exist before cleanup'
-        $restoredKey = $root.OpenSubKey($testSubKey, $false)
-        Assert-True -Condition ($null -eq $restoredKey) -Name 'Restore removes a key that did not exist before cleanup'
-        if ($null -ne $restoredKey) { $restoredKey.Dispose() }
-    } finally {
-        $WhatIfPreference = $false
-        try { $root.DeleteSubKeyTree('Software\OfficePlusCleanerTests', $false) } catch { }
-        $root.Dispose()
-    }
+    Set-RegistryValue -Hive HKCU -ViewName Registry64 -SubKey $testSubKey -Name 'Flag' -Kind DWord -Value 1
+    $check = Get-RegistryValueInfo -BaseKey $root -SubKey $testSubKey -Name 'Flag'
+    Assert-True -Condition ($check.ValueExists -and $check.Value -eq 1) -Name 'Set-RegistryValue writes the requested DWORD value'
+    Set-RegistryValue -Hive HKCU -ViewName Registry64 -SubKey $testSubKey -Name 'Flag' -Kind DWord -Value 1
+    $checkAgain = Get-RegistryValueInfo -BaseKey $root -SubKey $testSubKey -Name 'Flag'
+    Assert-True -Condition ($checkAgain.ValueExists -and $checkAgain.Value -eq 1) -Name 'Set-RegistryValue is idempotent for an existing value'
 } finally {
-    $script:StatePath = $oldStatePath
-    $script:State = $oldState
-    if (Test-Path -LiteralPath $tempDir) { Remove-Item -LiteralPath $tempDir -Recurse -Force }
+    try { $root.DeleteSubKeyTree('Software\OfficePlusCleanerTests', $false) } catch { }
+    $root.Dispose()
 }
 
 Write-Host ""

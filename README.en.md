@@ -5,89 +5,56 @@
 [![CI](https://github.com/CwWwWwW/officeplus-cleaner/actions/workflows/ci.yml/badge.svg)](https://github.com/CwWwWwW/officeplus-cleaner/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-A focused Windows PowerShell utility that does one job: removes the separately installed Microsoft OfficePLUS add-in, blocks its observed Click-to-Run silent-reinstall path, and hides the Office Start screen in Word, Excel, and PowerPoint. It does not delete or modify Microsoft Office itself, its license, its update channel, or your account.
+Removes Microsoft OfficePLUS, blocks its observed click-to-run silent reinstall path, and hides the Office Start screen in Word, Excel, and PowerPoint. Microsoft Office itself, its license, and its update channel remain unchanged.
 
 > [!IMPORTANT]
-> OfficePLUS is a Microsoft-affiliated value-added add-in with valid Microsoft signatures. Its commercial model includes templates, AI features, and membership services. It is not malware or a pirated Office build. This project removes an unwanted component, automatic delivery, and recurring promotion.
+> OfficePLUS is a Microsoft-affiliated value-added add-in with valid Microsoft signatures. It is not malware or a pirated Office build. This project removes only the unwanted component, automatic delivery, and recurring promotion.
 
-## Scope
+## Usage
 
-- Requires Windows PowerShell 5.1 or newer. Windows 7 SP1, Windows 8.1, Windows 10, and Windows 11 can run it after WMF/PowerShell 5.1 is installed. Windows XP and Vista are not supported.
-- The cleanup requests administrator rights automatically through Windows UAC, so you do not need to open PowerShell as Administrator beforehand. The read-only `-WhatIf` preview runs directly as a standard user.
-- It does not hard-code an Office version, system language, username, computer name, or installation path. The script discovers Office versions, OfficePLUS uninstall records, signed files, and both 32/64-bit registry views at runtime.
-- One real machine completed cleanup and a 20-second reinstall observation: Windows 11 Pro build 26100, Microsoft Office Home 2024 x64 `16.0.20625.20232`, and OfficePLUS `4.4.0.22563`. The final script was then run with `-WhatIf` on that cleaned machine to validate discovery of Office 15.0/16.0 and the no-artifact path; OfficePLUS was deliberately not reinstalled just for a destructive regression test. Other Windows and Office versions are handled by discovery rather than claimed as individually tested. See [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md).
-
-## Quick start
-
-From a standard PowerShell session, load the script with `irm` and run the read-only preview:
+Run this from a standard PowerShell session:
 
 ```powershell
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-$cleaner = irm 'https://raw.githubusercontent.com/CwWwWwW/officeplus-cleaner/main/Remove-OfficePlus.ps1'
-& ([scriptblock]::Create($cleaner)) -WhatIf
+& ([scriptblock]::Create((irm 'https://raw.githubusercontent.com/CwWwWwW/officeplus-cleaner/main/Remove-OfficePlus.ps1')))
 ```
 
-After reviewing the plan, run it from the same standard PowerShell session:
+The script shows one English confirmation:
 
-```powershell
-[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-& ([scriptblock]::Create((irm 'https://raw.githubusercontent.com/CwWwWwW/officeplus-cleaner/main/Remove-OfficePlus.ps1'))) -LogPath "$env:USERPROFILE\officeplus-cleaner.log"
+```text
+Remove Microsoft OfficePLUS and disable the Office Start screen? [y/N]
 ```
 
-`irm` only downloads the text; `[scriptblock]::Create(...)` parses it as a script. For a real cleanup, the script displays the UAC prompt, writes the current code to a temporary `.ps1` file, launches it with an elevated Windows PowerShell process, and forwards parameters such as `-LogPath`. The temporary script is removed after the elevated process exits. You do not need to elevate manually, and the original PowerShell window stays open.
+- `y` or `yes`: requests Windows UAC automatically and runs directly in an elevated child process.
+- `n`, anything else, or Enter: cancels immediately without a UAC prompt.
+- There is no preview, manual administrator-terminal step, option list, or second confirmation.
 
-The `main` URL uses the latest code. For a fixed version, replace `main` with a specific release tag such as `v1.0.3`. The script does not reboot automatically. If a file or service is in use, it reports the failure; close all Office programs and run it again, or reboot Windows and retry.
+To pin a version, replace `main` in the URL with a release tag such as `v1.0.4`.
 
-## Parameters
+## What it does
 
-| Parameter | Effect |
-| --- | --- |
-| `-WhatIf` | Standard PowerShell preview. Changes no files, services, or registry values and creates no restore-state file. |
-| `-Confirm` | Asks before every change. |
-| `-LogPath <path>` | Records the run with `Start-Transcript`. The log remains on the local machine. |
-| `-SkipReinstallGuard` | Does not write the OfficePLUS reinstall guard. |
-| `-SkipStartScreen` | Does not change the Office Start screen setting. |
-| `-Restore` | Restores the registry values and reinstall guard captured before the first cleanup from `%ProgramData%\OfficePlusCleaner\state.json`. Deleted OfficePLUS files are not restored. |
+1. Scans `HKLM`, `HKCU`, and both 64/32-bit registry views for every numeric `<major>.0` Office version and the `Addins` keys of Office applications.
+2. Discovers OfficePLUS from uninstall records, default directories, and install commands. It deletes a directory only when it contains a valid Microsoft Authenticode signature; a similarly named directory with an unknown signer is refused.
+3. Stops processes inside the OfficePLUS directory and services that reference it.
+4. Removes OfficePLUS add-ins, program files, uninstall registration, local user data, and related shortcuts.
+5. Writes the `HKLM\SOFTWARE\Microsoft\MSOfficePLUS\InstallSuccess` reinstall guard.
+6. Writes `DisableBootToOfficeStart=1` for discovered Office versions and applications to skip the Office Start screen.
 
-## What the script actually does
+## Compatibility
 
-1. It checks `HKLM`, `HKCU`, and both 64/32-bit registry views for every numeric `<major>.0` Office version and for the `Addins` keys of Word, Excel, PowerPoint, and the other known Office applications.
-2. It discovers OfficePLUS directories from uninstall records, default install locations, and install commands. It deletes a matching directory automatically only after finding a valid Microsoft Authenticode signature. A suspicious directory with only a similar name is refused and reported as an error.
-3. It stops processes whose executable path is inside a validated OfficePLUS directory, then stops and deletes services that reference that directory.
-4. It removes `MSOfficePLUS`/`OfficePLUS` add-in keys across discovered Office versions and applications, OfficePLUS program directories, OfficePLUS data under all local user profiles, and shortcuts whose names match OfficePLUS.
-5. It writes an empty `HKLM\SOFTWARE\Microsoft\MSOfficePLUS\InstallSuccess` string in both 64/32-bit machine registry views. The marker asks the observed Click-to-Run flow to treat OfficePLUS as already handled.
-6. For every Office version and application found in the registry, it writes `DisableBootToOfficeStart=1` and the matching user-policy value.
-7. Before changing a registry value, it records the original value under `%ProgramData%\OfficePlusCleaner\state.json`. Repeated runs preserve the first captured original for `-Restore`.
+- Windows PowerShell 5.1 or newer.
+- Windows 7 SP1, Windows 8.1, Windows 10, Windows 11, and Windows Server releases supporting PowerShell 5.1. Windows XP and Vista are not supported.
+- x86/x64 Windows, 32/64-bit Office, alternate install paths, and system languages are handled through runtime discovery.
+- Real-machine validation: Windows 11 Pro build 26100, Office Home 2024 x64 `16.0.20625.20232`, and OfficePLUS `4.4.0.22563`. Other versions are supported by discovery rather than claimed as individually tested.
 
-The script does not invoke the interactive OfficePLUS uninstaller. In the investigated version, `Uninst.exe` copied itself into `Uninst000.exe`-style processes and displayed custom-drawn windows, which is unsuitable for unattended use. Removing validated, signed components directly is more predictable.
+## Boundaries
 
-## Safety boundaries
+- Does not delete `C:\Program Files\Microsoft Office`, Office executables, licenses, or the `ClickToRun` service.
+- Does not disable Office updates, OneDrive, Connected Experiences, the global telemetry switch, or account settings.
+- `InstallSuccess` is a community-verified interception method, not a public Microsoft API. A future distribution change may require an update.
+- Microsoft may still show some non-personalized upgrade reminders. The script hides the most prominent Office Start screen without disruptively disabling cloud connectivity.
 
-- It does not delete `C:\Program Files\Microsoft Office`, Office executables, licenses, or the `ClickToRun` service.
-- It does not disable automatic Office updates; security updates should continue to work.
-- It does not change Microsoft account settings, OneDrive, Connected Experiences, the global telemetry switch, or enterprise policy.
-- It does not use wildcard recursive deletion, does not depend on localized window titles, executes no remote script other than this repository's `Remove-OfficePlus.ps1`, and requires no Python, Node.js, GitHub CLI, or third-party PowerShell module.
-- Every mutation goes through PowerShell `ShouldProcess`, so `-WhatIf` and `-Confirm` are real execution paths rather than a print-only demo.
-
-## Evidence and limits
-
-The sanitized investigation, Authenticode results, registry observations, and post-cleanup verification are in [docs/INVESTIGATION.md](docs/INVESTIGATION.md). The most important limits are:
-
-- `InstallSuccess` is a community workaround accepted on Microsoft Q&A. Network reports and the observed registry structure agree with it, but REA's native string search of `OfficeClickToRun.exe` did **not** find that literal at the inspected layer. It is not a public Microsoft API or a permanent guarantee. A future distribution change may require an update.
-- Official documentation says that opting out of personalized offers can still leave some non-personalized Microsoft product suggestions. The script hides the most prominent Office Start screen, but it does not break cloud connectivity merely to pursue zero prompts.
-- This is a system-cleanup tool operating within its stated scope. Security products, enterprise policies, or damaged registry permissions may block a change; the script reports the failure instead of silently claiming success.
-
-## Restore
-
-```powershell
-[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-$cleaner = irm 'https://raw.githubusercontent.com/CwWwWwW/officeplus-cleaner/main/Remove-OfficePlus.ps1'
-& ([scriptblock]::Create($cleaner)) -Restore -WhatIf
-
-& ([scriptblock]::Create((irm 'https://raw.githubusercontent.com/CwWwWwW/officeplus-cleaner/main/Remove-OfficePlus.ps1'))) -Restore
-```
-
-`-Restore` restores only registry changes made by this project and removes the state file. It does not reinstall OfficePLUS. If you want the add-in again, install it from its official distribution channel.
+See [docs/INVESTIGATION.md](docs/INVESTIGATION.md) for evidence and limits, [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md) for compatibility details, and [docs/REFERENCES.md](docs/REFERENCES.md) plus [docs/DESIGN.md](docs/DESIGN.md) for sources and design rationale.
 
 ## Development and tests
 
@@ -96,9 +63,7 @@ Set-Location .\tests
 .\Invoke-Tests.ps1
 ```
 
-The tests require no Pester or external module. GitHub Actions runs syntax and behavior tests on Windows with both Windows PowerShell 5.1 and PowerShell 7.
-
-Sources are separated in [docs/REFERENCES.md](docs/REFERENCES.md), and the public-repository design comparison is in [docs/DESIGN.md](docs/DESIGN.md). Use the Issue forms to report the Windows build, Office version, script version, and sanitized output. Never post usernames, computer names, license keys, account addresses, personal documents, or raw registry exports.
+GitHub Actions runs the tests on Windows with Windows PowerShell 5.1 and PowerShell 7.
 
 ## License
 

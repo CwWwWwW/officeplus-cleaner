@@ -5,8 +5,8 @@ Describe the Windows/Office version or cleanup behavior being changed and link t
 ## Safety
 
 - [ ] No unverified wildcard deletion or machine-specific path was added.
-- [ ] New mutations use `Confirm-Change`/`ShouldProcess`.
-- [ ] Original registry state remains restorable.
+- [ ] The only user interaction remains one English `y/N` prompt and automatic UAC.
+- [ ] New mutations are idempotent and stay behind signature/path safety checks.
 - [ ] Runtime messages remain ASCII and PowerShell 5.1 compatible.
 
 ## Validation

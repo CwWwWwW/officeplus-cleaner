@@ -1,11 +1,8 @@
 #requires -Version 5.1
-[CmdletBinding(SupportsShouldProcess = $true, ConfirmImpact = 'Medium')]
+[CmdletBinding()]
 param(
-    [switch]$Restore,
-    [switch]$SkipReinstallGuard,
-    [switch]$SkipStartScreen,
-    [string]$LogPath,
-    [switch]$NoElevate
+    [switch]$NoElevate,
+    [switch]$Confirmed
 )
 
 Set-StrictMode -Version 2.0
@@ -13,7 +10,6 @@ $ErrorActionPreference = 'Stop'
 
 $script:InvocationScriptPath = $PSCommandPath
 $script:InvocationSourceText = $null
-$script:RequestedConfirm = $PSBoundParameters.ContainsKey('Confirm')
 if ([string]::IsNullOrWhiteSpace($script:InvocationScriptPath)) {
     try { $script:InvocationSourceText = $MyInvocation.MyCommand.ScriptBlock.ToString() } catch { }
 }
@@ -22,8 +18,6 @@ $script:OfficeApps = @(
     'Access', 'Excel', 'OneNote', 'Outlook', 'PowerPoint',
     'Project', 'Publisher', 'Visio', 'Word'
 )
-$script:State = $null
-$script:StatePath = Join-Path $env:ProgramData 'OfficePlusCleaner\state.json'
 $script:Failures = New-Object 'System.Collections.Generic.List[string]'
 
 function Write-Info {
@@ -37,13 +31,10 @@ function Add-Failure {
     Write-Host "[officeplus-cleaner] ERROR: $Message" -ForegroundColor Red
 }
 
-function Confirm-Change {
-    [CmdletBinding(SupportsShouldProcess = $true)]
-    param(
-        [Parameter(Mandatory = $true)][string]$Target,
-        [Parameter(Mandatory = $true)][string]$Action
-    )
-    return $PSCmdlet.ShouldProcess($Target, $Action)
+function Test-IsConfirmationAccepted {
+    param([AllowNull()][string]$Response)
+    if ([string]::IsNullOrWhiteSpace($Response)) { return $false }
+    return [bool]($Response.Trim() -match '^(?i:y|yes)$')
 }
 
 function Test-IsAdministrator {
@@ -131,89 +122,6 @@ function Get-RegistryValueInfo {
     }
 }
 
-function Get-RegistryString {
-    param(
-        [Parameter(Mandatory = $true)]$BaseKey,
-        [Parameter(Mandatory = $true)][string]$SubKey,
-        [Parameter(Mandatory = $true)][string]$Name
-    )
-    $key = $null
-    try {
-        $key = $BaseKey.OpenSubKey($SubKey, $false)
-        if ($null -eq $key) { return $null }
-        $value = $key.GetValue($Name, $null)
-        if ($null -eq $value) { return $null }
-        return [string]$value
-    } finally {
-        if ($null -ne $key) { $key.Dispose() }
-    }
-}
-
-function Save-State {
-    if ($null -eq $script:State -or $WhatIfPreference) { return }
-    $parent = Split-Path -Parent $script:StatePath
-    if (-not (Test-Path -LiteralPath $parent)) {
-        New-Item -ItemType Directory -Path $parent -Force | Out-Null
-    }
-    $json = $script:State | ConvertTo-Json -Depth 10
-    $encoding = New-Object System.Text.UTF8Encoding($false)
-    [IO.File]::WriteAllText($script:StatePath, $json, $encoding)
-}
-
-function Initialize-State {
-    if (Test-Path -LiteralPath $script:StatePath) {
-        try {
-            $loaded = Get-Content -LiteralPath $script:StatePath -Raw | ConvertFrom-Json
-            if ($loaded.SchemaVersion -ne 1) {
-                throw "Unsupported state schema version: $($loaded.SchemaVersion)"
-            }
-            $entries = @()
-            if ($null -ne $loaded.RegistryEntries) { $entries = @($loaded.RegistryEntries) }
-            $script:State = [pscustomobject]@{
-                SchemaVersion = 1
-                CreatedUtc = $loaded.CreatedUtc
-                RegistryEntries = $entries
-            }
-            return
-        } catch {
-            throw "Existing state file is not readable: $script:StatePath. $($_.Exception.Message)"
-        }
-    }
-    $script:State = [pscustomobject]@{
-        SchemaVersion = 1
-        CreatedUtc = [DateTime]::UtcNow.ToString('o')
-        RegistryEntries = @()
-    }
-}
-
-function Record-RegistryOriginal {
-    param(
-        [Parameter(Mandatory = $true)][string]$Hive,
-        [Parameter(Mandatory = $true)][string]$ViewName,
-        [Parameter(Mandatory = $true)][string]$SubKey,
-        [Parameter(Mandatory = $true)][string]$Name,
-        [Parameter(Mandatory = $true)]$Info
-    )
-    if ($null -eq $script:State) { return }
-    $existing = @($script:State.RegistryEntries | Where-Object {
-        $_.Hive -eq $Hive -and $_.ViewName -eq $ViewName -and
-        $_.SubKey -ieq $SubKey -and $_.Name -ieq $Name
-    }) | Select-Object -First 1
-    if ($null -ne $existing) { return }
-    $entry = [pscustomobject]@{
-        Hive = $Hive
-        ViewName = $ViewName
-        SubKey = $SubKey
-        Name = $Name
-        KeyExisted = [bool]$Info.KeyExists
-        ValueExisted = [bool]$Info.ValueExists
-        Kind = $Info.Kind
-        Value = $Info.Value
-    }
-    $script:State.RegistryEntries = @($script:State.RegistryEntries) + $entry
-    Save-State
-}
-
 function Set-RegistryValue {
     param(
         [Parameter(Mandatory = $true)][string]$Hive,
@@ -231,9 +139,7 @@ function Set-RegistryValue {
     try {
         $info = Get-RegistryValueInfo -BaseKey $root -SubKey $SubKey -Name $Name
         if ($info.ValueExists -and $info.Kind -eq $Kind -and $info.Value -eq $Value) { return }
-        $display = "${Hive}:\$SubKey\$Name"
-        if (-not (Confirm-Change -Target $display -Action "Set $Kind to '$Value'")) { return }
-        Record-RegistryOriginal -Hive $Hive -ViewName $ViewName -SubKey $SubKey -Name $Name -Info $info
+        $display = $Hive + ':\' + $SubKey + '\' + $Name
         $key = $root.CreateSubKey($SubKey)
         $registryKind = [Microsoft.Win32.RegistryValueKind]::$Kind
         $key.SetValue($Name, $Value, $registryKind)
@@ -243,70 +149,6 @@ function Set-RegistryValue {
         $root.Dispose()
     }
 }
-
-function Remove-RegistryValue {
-    param(
-        [Parameter(Mandatory = $true)][string]$Hive,
-        [Parameter(Mandatory = $true)][string]$ViewName,
-        [Parameter(Mandatory = $true)][string]$SubKey,
-        [Parameter(Mandatory = $true)][string]$Name
-    )
-    $root = [Microsoft.Win32.RegistryKey]::OpenBaseKey((Convert-ToRegistryHive $Hive), (Convert-ToRegistryView $ViewName))
-    $key = $null
-    try {
-        $info = Get-RegistryValueInfo -BaseKey $root -SubKey $SubKey -Name $Name
-        if (-not $info.ValueExists) { return }
-        $display = "${Hive}:\$SubKey\$Name"
-        if (-not (Confirm-Change -Target $display -Action 'Remove registry value')) { return }
-        Record-RegistryOriginal -Hive $Hive -ViewName $ViewName -SubKey $SubKey -Name $Name -Info $info
-        $key = $root.OpenSubKey($SubKey, $true)
-        $key.DeleteValue($Name, $false)
-        $stateEntry = @($script:State.RegistryEntries | Where-Object {
-            $_.Hive -eq $Hive -and $_.ViewName -eq $ViewName -and
-            $_.SubKey -ieq $SubKey -and $_.Name -ieq $Name
-        }) | Select-Object -First 1
-        if ($null -ne $stateEntry -and -not $stateEntry.KeyExisted) {
-            $key.Dispose()
-            $key = $null
-            Remove-EmptyRegistryKey -Hive $Hive -ViewName $ViewName -SubKey $SubKey
-        }
-        Write-Info "Removed $display"
-    } finally {
-        if ($null -ne $key) { $key.Dispose() }
-        $root.Dispose()
-    }
-}
-
-function Remove-EmptyRegistryKey {
-    param(
-        [Parameter(Mandatory = $true)][string]$Hive,
-        [Parameter(Mandatory = $true)][string]$ViewName,
-        [Parameter(Mandatory = $true)][string]$SubKey
-    )
-    $separator = $SubKey.LastIndexOf('\')
-    if ($separator -le 0) { return }
-    $parentPath = $SubKey.Substring(0, $separator)
-    $leaf = $SubKey.Substring($separator + 1)
-    $root = [Microsoft.Win32.RegistryKey]::OpenBaseKey((Convert-ToRegistryHive $Hive), (Convert-ToRegistryView $ViewName))
-    $parent = $null
-    $child = $null
-    try {
-        $parent = $root.OpenSubKey($parentPath, $true)
-        if ($null -eq $parent) { return }
-        $child = $parent.OpenSubKey($leaf, $false)
-        if ($null -eq $child) { return }
-        if (@($child.GetValueNames()).Count -eq 0 -and @($child.GetSubKeyNames()).Count -eq 0) {
-            $child.Dispose()
-            $child = $null
-            $parent.DeleteSubKey($leaf, $false)
-        }
-    } finally {
-        if ($null -ne $child) { $child.Dispose() }
-        if ($null -ne $parent) { $parent.Dispose() }
-        $root.Dispose()
-    }
-}
-
 function Remove-RegistryKeyTree {
     param(
         [Parameter(Mandatory = $true)][string]$Hive,
@@ -321,7 +163,6 @@ function Remove-RegistryKeyTree {
         if ($null -eq $parent) { return }
         if (-not (@($parent.GetSubKeyNames()) -contains $ChildName)) { return }
         $display = "${Hive}:\$ParentSubKey\$ChildName"
-        if (-not (Confirm-Change -Target $display -Action 'Remove registry key tree')) { return }
         $parent.DeleteSubKeyTree($ChildName, $false)
         Write-Info "Removed $display"
     } finally {
@@ -558,7 +399,6 @@ function Get-OfficePlusProcesses {
 function Stop-OfficePlusProcess {
     param($Process)
     $display = "$($Process.Name) (PID $($Process.ProcessId))"
-    if (-not (Confirm-Change -Target $display -Action 'Stop process')) { return }
     try {
         Stop-Process -Id $Process.ProcessId -Force -ErrorAction Stop
         Write-Info "Stopped $display"
@@ -571,7 +411,6 @@ function Stop-OfficePlusProcess {
 function Remove-OfficePlusService {
     param($Service)
     $display = "service '$($Service.Name)'"
-    if (-not (Confirm-Change -Target $display -Action 'Stop and delete service')) { return }
     try {
         $svc = Get-Service -Name $Service.Name -ErrorAction SilentlyContinue
         if ($null -ne $svc -and $svc.Status -ne 'Stopped') {
@@ -659,7 +498,6 @@ function Remove-DirectorySafe {
         if ($resolved.Length -le 3 -or $resolved -match '^[A-Za-z]:\\?$') {
             throw "Refusing unsafe path: $resolved"
         }
-        if (-not (Confirm-Change -Target $resolved -Action "Remove $Description")) { return }
         Remove-Item -LiteralPath $resolved -Recurse -Force -ErrorAction Stop
         Write-Info "Removed $resolved"
     } catch {
@@ -691,10 +529,8 @@ function Remove-OfficePlusShortcuts {
         $items = @(Get-ChildItem -LiteralPath $searchRoot -Recurse -File -ErrorAction SilentlyContinue |
             Where-Object { $_.Name -match '(?i)OfficePLUS|MSOfficePLUS' })
         foreach ($item in $items) {
-            if (Confirm-Change -Target $item.FullName -Action 'Remove OfficePLUS shortcut') {
-                try { Remove-Item -LiteralPath $item.FullName -Force -ErrorAction Stop; Write-Info "Removed $($item.FullName)" }
-                catch { Add-Failure "Could not remove shortcut $($item.FullName): $($_.Exception.Message)" }
-            }
+            try { Remove-Item -LiteralPath $item.FullName -Force -ErrorAction Stop; Write-Info "Removed $($item.FullName)" }
+            catch { Add-Failure "Could not remove shortcut $($item.FullName): $($_.Exception.Message)" }
         }
     }
 }
@@ -736,19 +572,6 @@ function Disable-OfficeStartScreen {
     } finally { Close-RegistryContexts $contexts }
 }
 
-function Restore-OriginalRegistry {
-    if ($null -eq $script:State) { return }
-    $entries = @($script:State.RegistryEntries)
-    for ($index = $entries.Count - 1; $index -ge 0; $index--) {
-        $entry = $entries[$index]
-        if ($entry.ValueExisted) {
-            Set-RegistryValue -Hive $entry.Hive -ViewName $entry.ViewName -SubKey $entry.SubKey -Name $entry.Name -Kind $entry.Kind -Value $entry.Value
-        } else {
-            Remove-RegistryValue -Hive $entry.Hive -ViewName $entry.ViewName -SubKey $entry.SubKey -Name $entry.Name
-        }
-    }
-}
-
 function ConvertTo-ProcessArgument {
     param([AllowNull()][string]$Value)
     if ($null -eq $Value) { return '""' }
@@ -756,7 +579,7 @@ function ConvertTo-ProcessArgument {
 }
 
 function Invoke-ElevatedRun {
-    if ($NoElevate -or $WhatIfPreference -or (Test-IsAdministrator)) { return $false }
+    if ($NoElevate -or (Test-IsAdministrator)) { return $false }
 
     $temporaryScript = $null
     $scriptPath = $script:InvocationScriptPath
@@ -774,20 +597,12 @@ function Invoke-ElevatedRun {
         '-NoProfile',
         '-ExecutionPolicy', 'Bypass',
         '-File', (ConvertTo-ProcessArgument $scriptPath),
-        '-NoElevate'
+        '-NoElevate',
+        '-Confirmed'
     )
-    if ($Restore) { $arguments += '-Restore' }
-    if ($SkipReinstallGuard) { $arguments += '-SkipReinstallGuard' }
-    if ($SkipStartScreen) { $arguments += '-SkipStartScreen' }
-    if ($script:RequestedConfirm) { $arguments += '-Confirm' }
-    if ($VerbosePreference -ne 'SilentlyContinue') { $arguments += '-Verbose' }
-    if (-not [string]::IsNullOrWhiteSpace($LogPath)) {
-        $absoluteLogPath = [IO.Path]::GetFullPath($LogPath)
-        $arguments += @('-LogPath', (ConvertTo-ProcessArgument $absoluteLogPath))
-    }
 
     try {
-        Write-Info 'Administrator rights are required. Requesting Windows UAC elevation...'
+        Write-Info 'Requesting Windows UAC elevation...'
         $process = Start-Process -FilePath 'powershell.exe' -ArgumentList $arguments -Verb RunAs -PassThru -Wait
         if ($process.ExitCode -ne 0) {
             throw "The elevated cleanup process exited with code $($process.ExitCode)."
@@ -812,21 +627,8 @@ function Invoke-ElevatedRun {
 }
 
 function Invoke-Cleanup {
-    if (-not (Test-IsAdministrator) -and -not $WhatIfPreference) {
-        throw 'Administrator rights are required. Open PowerShell as Administrator and run the script again.'
-    }
-
-    Initialize-State
-    if ($Restore) {
-        if (-not (Test-Path -LiteralPath $script:StatePath)) { throw 'No saved state was found; there is nothing to restore.' }
-        Write-Info 'Restoring registry values captured before the first cleanup.'
-        Restore-OriginalRegistry
-        if ($script:Failures.Count -gt 0) { throw ($script:Failures -join '; ') }
-        if (-not $WhatIfPreference -and (Confirm-Change -Target $script:StatePath -Action 'Remove saved cleanup state')) {
-            Remove-Item -LiteralPath $script:StatePath -Force
-        }
-        Write-Info 'Registry settings restored. Deleted OfficePLUS files are not restored.'
-        return
+    if (-not (Test-IsAdministrator)) {
+        throw 'Administrator rights are required to run the cleanup.'
     }
 
     $uninstallEntries = @(Get-OfficePlusUninstallEntries)
@@ -866,13 +668,8 @@ function Invoke-Cleanup {
 
     Remove-OfficePlusUserData
     Remove-OfficePlusShortcuts
-
-    if (-not $SkipReinstallGuard) {
-        if (Confirm-Change -Target 'Office Click-to-Run reinstall guard' -Action 'Set MSOfficePLUS InstallSuccess marker') {
-            Set-ReinstallGuard
-        }
-    }
-    if (-not $SkipStartScreen) { Disable-OfficeStartScreen -OfficeVersions $officeVersions }
+    Set-ReinstallGuard
+    Disable-OfficeStartScreen -OfficeVersions $officeVersions
 
     Write-Info 'Verification summary:'
     foreach ($root in $trustedRoots) { Write-Info "  Program directory removed: $(-not (Test-Path -LiteralPath $root))" }
@@ -883,21 +680,17 @@ function Invoke-Cleanup {
 }
 
 if (-not $env:OFFICEPLUS_CLEANER_TEST_MODE) {
-    $transcriptStarted = $false
-    try {
-        $elevated = Invoke-ElevatedRun
-        if ($elevated) { return }
-        # CimCmdlets defines aliases when first imported; preload them without
-        # letting -WhatIf print those internal alias operations to the user.
-        $requestedWhatIf = $WhatIfPreference
-        $WhatIfPreference = $false
-        try { Import-Module CimCmdlets -ErrorAction SilentlyContinue } finally { $WhatIfPreference = $requestedWhatIf }
-        if (-not [string]::IsNullOrWhiteSpace($LogPath)) {
-            Start-Transcript -Path $LogPath -Force | Out-Null
-            $transcriptStarted = $true
+    if (-not $Confirmed) {
+        $answer = Read-Host 'Remove Microsoft OfficePLUS and disable the Office Start screen? [y/N]'
+        if (-not (Test-IsConfirmationAccepted $answer)) {
+            Write-Host 'Cancelled.'
+            return
         }
-        Invoke-Cleanup
-    } finally {
-        if ($transcriptStarted) { Stop-Transcript | Out-Null }
     }
+
+    $elevated = Invoke-ElevatedRun
+    if ($elevated) { return }
+
+    Import-Module CimCmdlets -ErrorAction SilentlyContinue
+    Invoke-Cleanup
 }

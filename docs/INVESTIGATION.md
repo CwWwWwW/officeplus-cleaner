@@ -62,7 +62,7 @@ A Microsoft Q&A thread records an accepted workaround: create `HKLM\SOFTWARE\Mic
 
 REA opened `OfficeClickToRun.exe` and searched its native string inventory for `InstallSuccess`, `MSOfficePLUS`, `SilentUninstall`, `InstallState`, and `OnlineInteraction`. No literal matches were returned at that layer. That result does **not** prove the logic is absent: the strings may be encoded, constructed, compressed, or evaluated by a different component. It does mean this repository cannot claim an official binary-level confirmation of the marker check.
 
-Accordingly, the script treats `InstallSuccess` as a documented best-effort guard and exposes `-SkipReinstallGuard` and `-Restore`. It does not disable Office updates or Microsoft domains.
+Accordingly, the script treats `InstallSuccess` as a documented best-effort guard. It does not disable Office updates or Microsoft domains.
 
 ## Cleanup and verification on the observed machine
 
@@ -85,7 +85,7 @@ After a 20-second observation window:
 
 This is a point-in-time verification, not proof that a future Microsoft distribution change cannot bypass the marker.
 
-The cleanup actions above were performed during the investigation with a machine-specific elevated helper after inspecting the same paths and values now encoded in the public script. The generalized script was subsequently validated on the cleaned machine in `-WhatIf` mode and through its test suite. OfficePLUS was intentionally not reinstalled to perform a second destructive integration run.
+The cleanup actions above were performed during the investigation with a machine-specific elevated helper after inspecting the same paths and values now encoded in the public script. The generalized script was subsequently validated on the cleaned machine through direct in-memory scriptblock execution, its single `y/N` confirmation, automatic UAC, and its test suite. OfficePLUS was intentionally not reinstalled to perform a second destructive integration run.
 
 ## Relationship to Microsoft product prompts
 

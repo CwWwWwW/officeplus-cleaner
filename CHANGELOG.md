@@ -2,6 +2,19 @@
 
 All notable changes are documented here. The project follows [Semantic Versioning](https://semver.org/).
 
+## [1.0.4] - 2026-12-19
+
+### Changed
+
+- Simplified the entire user flow to one `irm` command.
+- Replaced previews, options, logging arguments, skip switches, and restore commands with one English `y/N` confirmation.
+- `y` or `yes` now directly requests UAC and runs the cleanup; `n`, other input, or Enter cancels without elevation.
+- Removed the state/restore subsystem, `-WhatIf`, `-Confirm`, `-LogPath`, `-Restore`, and skip parameters from the script surface.
+
+### Added
+
+- Confirmation parsing tests for `y`, `YES`, `n`, and empty input.
+
 ## [1.0.3] - 2026-12-19
 
 ### Added
@@ -49,3 +62,4 @@ All notable changes are documented here. The project follows [Semantic Versionin
 [1.0.1]: https://github.com/CwWwWwW/officeplus-cleaner/releases/tag/v1.0.1
 [1.0.2]: https://github.com/CwWwWwW/officeplus-cleaner/releases/tag/v1.0.2
 [1.0.3]: https://github.com/CwWwWwW/officeplus-cleaner/releases/tag/v1.0.3
+[1.0.4]: https://github.com/CwWwWwW/officeplus-cleaner/releases/tag/v1.0.4
