@@ -4,9 +4,9 @@
 
 - Windows PowerShell 5.1 or newer.
 - x86 and x64 Windows; registry access requests `Registry64` and `Registry32` separately and skips an unavailable view.
-- Windows 7 SP1, Windows 8.1, Windows 10, Windows 11, and supported Windows Server releases that can run PowerShell 5.1.
+- Windows 10, Windows 11, and supported Windows Server releases that can run Windows PowerShell 5.1 work out of the box. Windows 7 SP1 and Windows 8.1 additionally require a system/.NET TLS 1.2 configuration because the exact `irm` command downloads before any script code can run.
 - No PowerShell 7-only syntax, external modules, Python/Node.js, or runtime network access.
-- The documented `irm` command downloads the text into memory. After the user enters `y` or `yes`, the script writes that exact current source to a temporary `.ps1` file, requests UAC, launches an elevated Windows PowerShell child with `-Confirmed` and `-NoElevate`, and removes the temporary file after the child exits.
+- The documented command is literally `irm '<url>' | iex`. After the user enters `y` or `yes`, the script extracts the same source URL from the `Invoke-Expression` invocation, requests UAC, and launches an elevated Windows PowerShell child that re-downloads that URL. The official mutable `main` URL is mapped to the immutable release URL (`v1.0.6`) before elevation. An internal global flag tells the elevated copy that confirmation already occurred, so it does not show a second `y/N` prompt. No temporary script file is created.
 
 ## Discovery
 
@@ -31,7 +31,7 @@
 - Microsoft OfficePLUS `4.4.0.22563` before cleanup.
 - Windows PowerShell 5.1.
 - Investigation removal and the 20-second no-return observation are recorded in [INVESTIGATION.md](INVESTIGATION.md).
-- A non-elevated in-memory scriptblock run on the cleaned machine showed the single English `y/N` prompt. Entering `y` requested UAC, completed in the elevated child, and left no `OfficePlusCleaner-*.ps1` temporary file. Entering `n` canceled before elevation.
+- The literal `irm 'http://127.0.0.1:<port>/Remove-OfficePlus.ps1' | iex` pipeline was tested on the cleaned machine against a local HTTP mirror of the script. `n` printed `Cancelled.` without elevation. `y` requested UAC, the elevated child re-downloaded the same URL, completed without a second prompt, and returned exit code 0.
 
 ### Automated tests
 
@@ -43,6 +43,7 @@
 - Numeric Office-version discovery and ordering.
 - `y`, `YES`, `n`, and empty confirmation handling.
 - `y`/`yes`-only continuation and `n`/empty cancellation.
+- Source URL extraction from a literal `irm '<url>' | iex` invocation and canonical fallback.
 - Idempotent DWORD registry writes on a temporary HKCU test key.
 
 ### Not individually validated
@@ -54,7 +55,9 @@ If a combination fails, open an issue with script version, Office name/version, 
 ## Failure behavior
 
 - Matching directory without a valid Microsoft signature: refused and reported.
-- Locked file or service: reported; close Office, reboot if needed, and run again.
+- Matching service outside a validated root: removed only if its image executable has a valid Microsoft signature.
+- Locked file or service: reported; matching uninstall registration is retained, exit code becomes non-zero, close Office, reboot if needed, and run again.
+- Remaining OfficePLUS uninstall entries after cleanup: reported as a failure rather than success.
 - Missing OfficePLUS: cleanup remains idempotent and still applies the guard/Start screen settings.
 - User enters anything other than `y` or `yes`: exits immediately without UAC or changes.
 - UAC canceled: stops before cleanup.

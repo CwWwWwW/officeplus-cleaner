@@ -2,6 +2,29 @@
 
 All notable changes are documented here. The project follows [Semantic Versioning](https://semver.org/).
 
+## [1.0.6] - 2026-12-19
+
+### Fixed
+
+- Fixed automatic elevation for the literal `irm '...' | iex` command. The script extracts the invoked URL and has the elevated child re-download the same fixed URL with a process-local already-confirmed flag, so the `y/N` prompt appears only once.
+- Tightened product-name matching to `OfficePLUS` without whitespace, preventing unrelated `Office Plus` services from matching.
+- Services outside a validated OfficePLUS directory are now removed only when their executable carries a valid Microsoft signature.
+- Directory deletion returns success or failure; failed program-directory removal retains the matching uninstall entry and produces a non-zero exit.
+- Orphaned OfficePLUS uninstall entries are cleaned, and any remaining uninstall entry is now a hard failure instead of a false success.
+- Official `main` execution maps the elevated child to the immutable `v1.0.6` release URL, avoiding code changes between confirmation and elevation.
+- Removed an assignment to PowerShell's automatic `$profile` variable and added reparse-point refusal before recursive deletion.
+
+### Changed
+
+- The README usage is now exactly one command: `irm 'https://raw.githubusercontent.com/CwWwWwW/officeplus-cleaner/main/Remove-OfficePlus.ps1' | iex`.
+- Removed the TLS setup line and `[scriptblock]::Create(...)` wrapper from user instructions.
+- Corrected compatibility documentation: Windows 10/11 work out of the box; Windows 7 SP1/8.1 require an existing system/.NET TLS 1.2 configuration for the exact one-line command.
+
+### Added
+
+- Source-URL extraction tests for literal `irm ... | iex` invocation.
+- Local-HTTP end-to-end validation of `n` cancellation, `y` UAC elevation, child re-download, and single-prompt execution.
+
 ## [1.0.4] - 2026-12-19
 
 ### Changed
@@ -63,3 +86,4 @@ All notable changes are documented here. The project follows [Semantic Versionin
 [1.0.2]: https://github.com/CwWwWwW/officeplus-cleaner/releases/tag/v1.0.2
 [1.0.3]: https://github.com/CwWwWwW/officeplus-cleaner/releases/tag/v1.0.3
 [1.0.4]: https://github.com/CwWwWwW/officeplus-cleaner/releases/tag/v1.0.4
+[1.0.6]: https://github.com/CwWwWwW/officeplus-cleaner/releases/tag/v1.0.6
