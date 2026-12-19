@@ -1,0 +1,59 @@
+name: Compatibility or cleanup problem
+description: Report a Windows/Office version where detection, cleanup, guard, or restore did not work.
+title: "[Bug]: "
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Remove usernames, computer names, account addresses, product keys, full registry exports, and personal documents before posting.
+  - type: input
+    id: script-version
+    attributes:
+      label: Script version or commit
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version and architecture
+      placeholder: Windows 11 24H2 x64 build 26100
+    validations:
+      required: true
+  - type: input
+    id: powershell
+    attributes:
+      label: PowerShell version
+      placeholder: output of $PSVersionTable.PSVersion
+    validations:
+      required: true
+  - type: input
+    id: office
+    attributes:
+      label: Office product and version
+      placeholder: Office Home 2024 x64, 16.0.x
+    validations:
+      required: true
+  - type: input
+    id: officeplus
+    attributes:
+      label: OfficePLUS version and source
+      description: Version plus whether it came from Office update, the website, or was preinstalled.
+    validations:
+      required: true
+  - type: textarea
+    id: command
+    attributes:
+      label: Command run and sanitized output
+      render: text
+    validations:
+      required: true
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checks
+      options:
+        - label: I ran `-WhatIf` first and reviewed the planned changes.
+          required: true
+        - label: I removed personal information from the report.
+          required: true

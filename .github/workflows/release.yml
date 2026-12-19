@@ -1,0 +1,42 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Test with Windows PowerShell 5.1
+        shell: powershell
+        run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tests\Invoke-Tests.ps1
+
+      - name: Build release archive and checksums
+        shell: powershell
+        run: |
+          New-Item -ItemType Directory -Path dist -Force | Out-Null
+          $tag = '${{ github.ref_name }}'
+          $zip = "dist\officeplus-cleaner-$tag.zip"
+          Compress-Archive -Path 'Remove-OfficePlus.ps1','LICENSE','README.md' -DestinationPath $zip -Force
+          $lines = @()
+          Get-ChildItem -LiteralPath dist -File | Where-Object { $_.Name -ne 'SHA256SUMS.txt' } | ForEach-Object {
+            $hash = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            $lines += "$hash  $($_.Name)"
+          }
+          [IO.File]::WriteAllLines((Join-Path (Get-Location) 'dist\SHA256SUMS.txt'), $lines, (New-Object Text.UTF8Encoding($false)))
+
+      - name: Publish GitHub release
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = '${{ github.ref_name }}'
+          gh release create $tag "dist\officeplus-cleaner-$tag.zip" 'dist\SHA256SUMS.txt' --title "OfficePLUS Cleaner $tag" --generate-notes --verify-tag

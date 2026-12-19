@@ -1,0 +1,25 @@
+# Contributing
+
+Thank you for helping improve compatibility.
+
+## Before opening an issue
+
+Run the latest script with `-WhatIf` and attach only sanitized output. Do not include usernames, computer names, Microsoft account addresses, product keys, full registry exports, or screenshots of personal documents.
+
+Useful details:
+
+- Windows edition, version, architecture, and PowerShell version.
+- Office marketing name/version and whether it is Click-to-Run, MSI, 32-bit, or 64-bit.
+- OfficePLUS version and source (Office update, official website, preinstalled).
+- Exact script version/commit and sanitized error output.
+
+## Pull requests
+
+1. Keep the tool single-purpose: remove OfficePLUS, prevent its observed reinstall path, and suppress the Office Start screen.
+2. Do not add destructive guesses for paths or registry keys. Every new deletion target needs evidence and an idempotent guard.
+3. Preserve PowerShell 5.1 compatibility and ASCII-only runtime messages.
+4. Add or update tests for parsing, matching, path safety, state capture, and restore behavior.
+5. Update `docs/INVESTIGATION.md` or `docs/REFERENCES.md` when behavior relies on a new version or external source.
+6. Run `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tests\Invoke-Tests.ps1`.
+
+By contributing, you agree that your contribution is licensed under the repository's MIT License.

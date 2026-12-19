@@ -1,0 +1,26 @@
+name: Compatibility or feature request
+description: Propose a version-specific discovery rule or a safe improvement.
+title: "[Feature]: "
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What evidence shows that the current tool does not handle this Windows or Office version?
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Evidence
+      description: Include official documentation, sanitized file/registry observations, signatures, or a reproducible case.
+    validations:
+      required: true
+  - type: textarea
+    id: safety
+    attributes:
+      label: Safety and rollback
+      description: How should the change avoid deleting unrelated software and restore user settings?
+    validations:
+      required: true
