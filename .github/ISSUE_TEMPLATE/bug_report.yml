@@ -1,5 +1,5 @@
 name: Compatibility or cleanup problem
-description: Report a Windows/Office version where detection, cleanup, guard, or restore did not work.
+description: Report a Windows/Office version where detection, cleanup, guard, elevation, or confirmation did not work.
 title: "[Bug]: "
 labels: [bug]
 body:
@@ -53,7 +53,5 @@ body:
     attributes:
       label: Checks
       options:
-        - label: I ran `-WhatIf` first and reviewed the planned changes.
-          required: true
         - label: I removed personal information from the report.
           required: true

@@ -21,6 +21,6 @@ body:
     id: safety
     attributes:
       label: Safety and rollback
-      description: How should the change avoid deleting unrelated software and restore user settings?
+      description: How should the change avoid deleting unrelated software while keeping one y/N prompt and automatic UAC?
     validations:
       required: true
